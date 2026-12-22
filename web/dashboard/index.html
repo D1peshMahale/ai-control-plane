@@ -3,128 +3,549 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Control Plane — Live Spend & Agent Circuit Breaker</title>
+  <title>AI Control Plane — Executive Command Center</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444; }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 28px; }
-    .wrap { max-width: 1120px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
-    h1 { margin: 0; font-size: 1.6rem; }
-    .sub { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
-    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    input, select, textarea, button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; }
-    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; cursor: pointer; }
-    button.danger { background: var(--danger); color: #fff; }
-    button.ok { background: var(--ok); color: #052e16; }
-    button.ghost { background: #334155; color: var(--text); font-weight: 500; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #0ea5e933; color: var(--accent); text-transform: uppercase; }
-    .badge.paused { background: #ef444433; color: var(--danger); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    .card-title { font-size: 1rem; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .label { color: var(--muted); font-size: 0.82rem; margin-bottom: 6px; }
-    .val { font-size: 1.55rem; font-weight: 700; }
-    .subval { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
-    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-    .presets button { padding: 5px 10px; font-size: 0.8rem; }
-    textarea { width: 100%; min-height: 76px; resize: vertical; margin-bottom: 10px; }
-    pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow-y: auto; margin: 10px 0 0; color: #e2e8f0; }
-    .pill { display: inline-block; background: #0ea5e922; color: var(--accent); border: 1px solid #0ea5e944; border-radius: 999px; padding: 2px 8px; font-size: 0.75rem; margin: 2px 4px 2px 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-    th { color: var(--muted); font-weight: 600; }
-    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
-    .on { background: var(--ok); }
-    .off { background: var(--muted); }
-    a { color: var(--accent); text-decoration: none; }
+    :root {
+      --bg: #07080a;
+      --rail: #0b0d11;
+      --surface: rgba(18, 20, 26, 0.82);
+      --surface-solid: #12141a;
+      --surface-hover: #171a22;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f4f4f6;
+      --muted: #8b91a0;
+      --dim: #5c6270;
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.22);
+      --teal: #14b8a6;
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.18);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.22);
+      --indigo: #6366f1;
+    }
+
+    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+    /* Architectural dot-grid + ambient mesh glow */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
+        radial-gradient(700px circle at 85% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+        radial-gradient(600px circle at 15% 110%, rgba(99, 102, 241, 0.10), transparent 60%);
+      background-size: 26px 26px, 100% 100%, 100% 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Left Command Rail */
+    .sidebar {
+      background: rgba(11, 13, 17, 0.92);
+      backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 4px 8px 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #34d399, #059669);
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+      display: grid; place-items: center;
+      color: #032217; font-weight: 800; font-size: 0.9rem; letter-spacing: -0.03em;
+    }
+    .brand-name { font-size: 0.98rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-tag { font-size: 0.72rem; color: var(--muted); }
+
+    .nav-label {
+      font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--dim); padding: 10px 10px 6px;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 11px; border-radius: 9px;
+      color: var(--muted); font-size: 0.86rem; font-weight: 500;
+      cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent;
+      margin-bottom: 3px; text-decoration: none;
+    }
+    .nav-item:hover { color: var(--text); background: rgba(255,255,255,0.035); }
+    .nav-item.active {
+      color: var(--text);
+      background: linear-gradient(90deg, rgba(16,185,129,0.14), rgba(16,185,129,0.03));
+      border-color: rgba(16,185,129,0.25);
+    }
+    .nav-icon { width: 16px; height: 16px; opacity: 0.85; flex-shrink: 0; }
+
+    .ws-box {
+      margin-top: 14px; padding: 12px; border-radius: 11px;
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+    }
+    .ws-box label { display: block; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .ws-select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 7px 9px; font-size: 0.84rem; outline: none; cursor: pointer;
+    }
+    .ws-select:focus { border-color: var(--emerald); }
+
+    .rail-footer {
+      border-top: 1px solid var(--border); padding-top: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .live-pill {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: 9px;
+      background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22);
+      font-size: 0.78rem; color: #a7f3d0;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .live-pill.paused {
+      background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.35); color: #fecdd3;
+    }
+    .live-pill.paused .pulse-dot { background: var(--rose); animation: none; }
+
+    /* Main Workspace */
+    .main { padding: 28px 34px 48px; max-width: 1220px; width: 100%; margin: 0 auto; }
+
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 14px; margin-bottom: 26px;
+    }
+    .page-title { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.03em; margin: 0; }
+    .page-sub { font-size: 0.86rem; color: var(--muted); margin-top: 3px; }
+
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* Segmented Currency Switch */
+    .seg {
+      display: inline-flex; background: var(--surface-solid);
+      border: 1px solid var(--border); border-radius: 10px; padding: 3px;
+    }
+    .seg button {
+      background: transparent; border: none; color: var(--muted);
+      padding: 6px 12px; border-radius: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg button.active { background: rgba(255,255,255,0.1); color: var(--text); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface-solid); color: var(--text);
+      transition: all 0.18s ease;
+    }
+    .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #032217; border: none; box-shadow: 0 6px 20px -6px rgba(16, 185, 129, 0.55);
+    }
+    .btn-danger {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #fff; border: none; box-shadow: 0 6px 20px -6px rgba(244, 63, 94, 0.55);
+    }
+
+    /* Glass Cards */
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card::after {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.16), transparent);
+      pointer-events: none;
+    }
+    .card:hover { border-color: var(--border-strong); }
+
+    /* Hero Metrics + Budget Ring */
+    .metrics-layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .budget-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(18, 20, 26, 0.88));
+    }
+    .ring-wrap { position: relative; width: 78px; height: 78px; flex-shrink: 0; }
+    .ring-wrap svg { transform: rotate(-90deg); width: 78px; height: 78px; }
+    .ring-pct {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      font-size: 0.82rem; font-weight: 700; color: var(--text);
+    }
+    .kpi-eyebrow {
+      font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); display: flex; align-items: center; gap: 6px;
+    }
+    .kpi-num {
+      font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 8px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-meta { font-size: 0.78rem; color: var(--muted); }
+
+    /* Interactive Split Grid */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .card-title { font-size: 0.98rem; font-weight: 650; letter-spacing: -0.01em; }
+    .card-hint { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; line-height: 1.45; }
+
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--muted);
+      padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 500; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .chip:hover { color: var(--text); border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.08); }
+
+    textarea {
+      width: 100%; min-height: 76px; resize: vertical;
+      background: rgba(7, 8, 10, 0.85); color: var(--text);
+      border: 1px solid var(--border); border-radius: 11px;
+      padding: 12px 14px; font-size: 0.86rem; line-height: 1.5; outline: none; margin-bottom: 10px;
+    }
+    textarea:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+
+    .rich-output {
+      background: rgba(7, 8, 10, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 17px;
+      margin-top: 12px;
+      min-height: 136px;
+      max-height: 300px;
+      overflow-y: auto;
+      font-size: 0.86rem;
+      line-height: 1.62;
+      color: #e4e4ea;
+    }
+    .rich-output.placeholder { color: var(--dim); display: flex; align-items: center; }
+    .rich-output h3 { margin: 0 0 10px; font-size: 0.94rem; color: #34d399; font-weight: 650; }
+    .rich-output h4 { margin: 12px 0 6px; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .rich-output p { margin: 0 0 8px; }
+    .rich-output ul { margin: 4px 0 10px; padding-left: 18px; }
+    .rich-output li { margin-bottom: 5px; }
+    .rich-output strong { color: #ffffff; font-weight: 600; }
+
+    .result-footer {
+      margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem;
+    }
+    .shield-ok { color: var(--emerald); font-weight: 600; }
+    .shield-warn { color: var(--amber); font-weight: 600; }
+
+    /* Bottom Row: Active Protections + Live Activity Stream */
+    .bottom-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
+
+    .rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .rule-tile {
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+      border-radius: 12px; padding: 13px 14px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+    .rule-top { display: flex; justify-content: space-between; align-items: center; }
+    .rule-title { font-size: 0.85rem; font-weight: 600; }
+    .rule-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .status-chip {
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 2px 8px; border-radius: 999px;
+      background: var(--emerald-glow); color: #34d399;
+    }
+
+    .activity-list { display: flex; flex-direction: column; gap: 8px; max-height: 210px; overflow-y: auto; }
+    .act-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; border-radius: 10px;
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+    .act-left { display: flex; align-items: center; gap: 9px; }
+    .act-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .act-time { color: var(--dim); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+
+    /* SDK Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68); backdrop-filter: blur(6px);
+      display: none; place-items: center; z-index: 50; padding: 20px;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      background: #101218; border: 1px solid var(--border-strong); border-radius: 16px;
+      max-width: 560px; width: 100%; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .code-block {
+      background: #07080a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.8rem; color: #a7f3d0; overflow-x: auto; line-height: 1.55; margin: 12px 0;
+    }
+
+    @media (max-width: 980px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .metrics-layout { grid-template-columns: 1fr 1fr; }
+      .split-grid, .bottom-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .metrics-layout, .rules-grid { grid-template-columns: 1fr; }
+      .main { padding: 20px 16px; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
+  <div class="app-shell">
+    <!-- Left Command Sidebar -->
+    <aside class="sidebar">
       <div>
-        <h1>AI Control Plane <span id="modeBadge" class="badge">loading...</span> <span id="pauseBadge" class="badge paused" style="display:none">KILLED / PAUSED</span></h1>
-        <div class="sub">Multi-AI Gateway · Agent Circuit Breaker · Built-in FinOps AI Agent · <a href="/docs">OpenAPI Docs</a></div>
-      </div>
-      <div class="controls">
-        <select id="currencySelect" onchange="renderAudit()">
-          <option value="INR" selected>INR (₹)</option>
-          <option value="USD">USD ($)</option>
-        </select>
-        <input id="wsInput" value="default" placeholder="Workspace ID" style="width:120px" />
-        <button id="killBtn" class="danger" onclick="toggleKillSwitch()">Kill Switch</button>
-        <button onclick="loadDashboard()">Refresh</button>
-      </div>
-    </header>
-
-    <div class="grid">
-      <div class="card">
-        <div class="label">Daily Spend</div>
-        <div class="val" id="dailyMain">₹0.00</div>
-        <div class="subval" id="dailySub">$0.0000 today · ₹0.00 month</div>
-      </div>
-      <div class="card">
-        <div class="label">Cache Savings</div>
-        <div class="val" id="savedMain" style="color:var(--ok)">₹0.00</div>
-        <div class="subval" id="savedSub">0% hit rate · $0.0000 saved</div>
-      </div>
-      <div class="card">
-        <div class="label">Runaway Loops Blocked</div>
-        <div class="val" id="loopsBlocked" style="color:var(--danger)">0</div>
-        <div class="subval" id="autoDowngrades">0 auto-downgrades · 0 fallbacks</div>
-      </div>
-      <div class="card">
-        <div class="label">Secrets & PII Caught</div>
-        <div class="val" id="piiCaught" style="color:var(--warn)">0</div>
-        <div class="subval" id="totalReqs">0 total requests tracked</div>
-      </div>
-    </div>
-
-    <div class="two-col">
-      <div class="card">
-        <div class="card-title">
-          <span>Live Gateway Playground</span>
-          <input id="modelInput" value="gemini/gemini-3.5-flash-lite" style="width:220px;font-size:0.8rem;padding:5px 8px" />
+        <div class="brand">
+          <div class="brand-mark">AC</div>
+          <div>
+            <div class="brand-name">AI Control Plane</div>
+            <div class="brand-tag">Spend & Safety OS</div>
+          </div>
         </div>
-        <div class="presets">
-          <button class="ghost" onclick="setPreset('normal')">Normal Prompt</button>
-          <button class="ghost" onclick="setPreset('pii')">Test India PAN Leak</button>
-          <button class="ghost" onclick="setPreset('secret')">Test API Key Leak</button>
+
+        <div class="nav-label">Command</div>
+        <a class="nav-item active" href="#overview" onclick="setActiveNav(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Overview
+        </a>
+        <a class="nav-item" href="#simulator" onclick="setActiveNav(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Policy Simulator
+        </a>
+        <a class="nav-item" href="#audit" onclick="setActiveNav(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          Waste Audit
+        </a>
+        <a class="nav-item" href="#protections" onclick="setActiveNav(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Protection Rules
+        </a>
+
+        <div class="ws-box">
+          <label for="wsSelect">Active Workspace</label>
+          <select id="wsSelect" class="ws-select" onchange="loadDashboard()">
+            <option value="default" selected>Main Workspace</option>
+            <option value="engineering">Engineering Team</option>
+            <option value="agents">Autonomous Agents</option>
+          </select>
         </div>
-        <textarea id="promptInput">Explain an AI Control Plane in one sentence.</textarea>
-        <button id="sendBtn" onclick="sendTestPrompt()">Send Through Gateway</button>
-        <pre id="playOutput">Ready — click "Send Through Gateway" to test live routing, caching, and PII scrubbing.</pre>
       </div>
 
-      <div class="card">
-        <div class="card-title">
-          <span>FinOps & Incident AI Agent</span>
-          <button id="agentBtn" onclick="runFinOpsAgent()">Run AI Waste Audit</button>
+      <div class="rail-footer">
+        <button class="btn" style="width:100%;justify-content:center" onclick="openSdkModal()">
+          &lt;/&gt; Connect 1-Line SDK
+        </button>
+        <div id="healthPill" class="live-pill">
+          <span id="healthText">Gateway Protected</span>
+          <span class="pulse-dot"></span>
         </div>
-        <div class="label">Autonomous tool-calling agent that inspects live telemetry, provider health, and 30-day INR/USD savings.</div>
-        <div id="agentTools" style="margin-top:6px"></div>
-        <pre id="agentOutput">Click "Run AI Waste Audit" to let the built-in AI Agent analyze this workspace.</pre>
       </div>
-    </div>
+    </aside>
 
-    <div class="card">
-      <div class="card-title"><span>Configured AI Providers (Multi-Model Pool)</span></div>
-      <table>
-        <thead>
-          <tr><th>Provider</th><th>Role / Tier</th><th>Endpoint</th><th>Status</th></tr>
-        </thead>
-        <tbody id="providersBody">
-          <tr><td colspan="4" style="color:var(--muted)">Loading providers...</td></tr>
-        </tbody>
-      </table>
+    <!-- Main Content -->
+    <main class="main" id="overview">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title" id="wsHeading">Main Workspace</h1>
+          <div class="page-sub">Real-time spend governance, loop circuit-breaking, and data privacy enforcement.</div>
+        </div>
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Currency">
+            <button id="curInr" class="active" onclick="setCurrency('INR')">₹ INR</button>
+            <button id="curUsd" onclick="setCurrency('USD')">$ USD</button>
+          </div>
+          <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
+          <button class="btn" onclick="loadDashboard()">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Hero KPIs + Animated Budget Utilization Ring -->
+      <section class="metrics-layout">
+        <div class="card budget-card">
+          <div>
+            <div class="kpi-eyebrow">Daily Spend</div>
+            <div class="kpi-num" id="dailyMain">₹0.00</div>
+            <div class="kpi-meta" id="dailySub">$0.0000 today · ₹0.00 month</div>
+          </div>
+          <div class="ring-wrap" title="Daily Budget Utilization">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="32" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="7" />
+              <circle id="budgetRing" cx="40" cy="40" r="32" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" style="transition: stroke-dashoffset 0.6s ease, stroke 0.3s ease;" />
+            </svg>
+            <div class="ring-pct" id="ringPct">0%</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-eyebrow">Cache Savings</div>
+          <div class="kpi-num" id="savedMain" style="color:var(--emerald)">₹0.00</div>
+          <div class="kpi-meta" id="savedSub">0% hit rate · $0.0000 saved</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-eyebrow">Loops Blocked</div>
+          <div class="kpi-num" id="loopsBlocked" style="color:var(--rose)">0</div>
+          <div class="kpi-meta" id="autoDowngrades">0 auto-downgrades · 0 failovers</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-eyebrow">Sensitive Data Shielded</div>
+          <div class="kpi-num" id="piiCaught" style="color:var(--amber)">0</div>
+          <div class="kpi-meta" id="totalReqs">0 requests monitored</div>
+        </div>
+      </section>
+
+      <!-- Simulator & Executive Waste Audit -->
+      <section class="split-grid">
+        <div class="card" id="simulator">
+          <div class="card-header">
+            <div class="card-title">Live Policy Simulator</div>
+            <span class="status-chip">Real-Time</span>
+          </div>
+          <div class="card-hint">Send a sample prompt to see instant caching, secret masking, and kill-switch enforcement.</div>
+          <div class="chip-row">
+            <button class="chip" onclick="setPreset('normal')">Standard Prompt</button>
+            <button class="chip" onclick="setPreset('pii')">PAN & Phone Leak</button>
+            <button class="chip" onclick="setPreset('secret')">API Key Leak</button>
+          </div>
+          <textarea id="promptInput">Explain how spend control protects AI teams in one sentence.</textarea>
+          <button id="sendBtn" class="btn btn-emerald" onclick="sendTestPrompt()">Run Policy Test</button>
+          <div id="playOutput" class="rich-output placeholder">Click "Run Policy Test" to preview live protection and caching.</div>
+        </div>
+
+        <div class="card" id="audit">
+          <div class="card-header">
+            <div class="card-title">Executive Waste Audit</div>
+            <div style="display:flex;gap:8px;">
+              <button id="copyAuditBtn" class="btn" style="padding:6px 10px;font-size:0.78rem;display:none" onclick="copyAudit()">Copy</button>
+              <button id="agentBtn" class="btn btn-emerald" onclick="runFinOpsAgent()">Generate Audit</button>
+            </div>
+          </div>
+          <div class="card-hint">Produces an executive summary of live spend, cache efficiency, security events, and 30-day savings.</div>
+          <div id="agentOutput" class="rich-output placeholder">Click "Generate Audit" to compute your workspace savings report.</div>
+        </div>
+      </section>
+
+      <!-- Protection Rules & Live Telemetry Feed -->
+      <section class="bottom-grid" id="protections">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Active Protection Layers</div>
+            <span class="kpi-meta">Zero data leaves your cloud</span>
+          </div>
+          <div class="rules-grid">
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Spend Governor</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Auto-downgrades at 80% budget and enforces hard workspace caps.</div>
+            </div>
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Agent Circuit Breaker</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Stops high-velocity and repeating agent loops before bills spike.</div>
+            </div>
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">DPDP & Secret Shield</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Masks PAN, Aadhaar, phone numbers, emails, and API keys locally.</div>
+            </div>
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Smart Response Cache</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Serves identical queries instantly at zero token cost.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Live Event Feed</div>
+            <span class="kpi-meta" id="feedCount">Session events</span>
+          </div>
+          <div class="activity-list" id="activityFeed">
+            <div class="act-row">
+              <div class="act-left"><span class="act-dot" style="background:var(--emerald)"></span><span>Control Plane initialized & monitoring traffic</span></div>
+              <span class="act-time">Now</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 1-Line SDK Connect Modal -->
+  <div id="sdkModal" class="modal-bg" onclick="if(event.target===this) closeSdkModal()">
+    <div class="modal">
+      <div class="card-header">
+        <div class="card-title">Connect Any App in 1 Line</div>
+        <button class="btn" style="padding:4px 10px" onclick="closeSdkModal()">Close</button>
+      </div>
+      <div class="card-hint">Point your existing SDK to your self-hosted Control Plane URL. Zero code rewrite required.</div>
+      <pre class="code-block" id="sdkCode">from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://localhost:8000/v1",
+    api_key="managed-by-control-plane",
+    default_headers={
+        "X-Workspace-Id": "default",
+        "X-Agent-Session-Id": "session-01",
+    },
+)</pre>
+      <button id="copySdkBtn" class="btn btn-emerald" onclick="copySdk()">Copy Snippet</button>
     </div>
   </div>
 
   <script>
     let latestAudit = null;
+    let currency = 'INR';
+    let lastAuditRaw = '';
+    const DAILY_BUDGET_USD = 10.0;
 
     function fmtInr(val) {
       return '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -132,33 +553,121 @@
     function fmtUsd(val) {
       return '$' + Number(val || 0).toFixed(4);
     }
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderCleanMarkdown(rawText) {
+      const lines = escapeHtml(rawText).split(/\r?\n/);
+      let html = '';
+      let inList = false;
+      const fmt = (t) => t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<strong>$1</strong>').replace(/\*/g, '');
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
+        if (line.startsWith('### ') || line.startsWith('## ')) {
+          if (inList) { html += '</ul>'; inList = false; }
+          html += `<h3>${fmt(line.replace(/^#{2,3}\s+/, ''))}</h3>`;
+        } else if (/^(\*|-|•)\s+/.test(line)) {
+          if (!inList) { html += '<ul>'; inList = true; }
+          html += `<li>${fmt(line.replace(/^(\*|-|•)\s+/, ''))}</li>`;
+        } else if (/^\*\*[^*]+\*\*:?$/.test(line)) {
+          if (inList) { html += '</ul>'; inList = false; }
+          html += `<h4>${fmt(line)}</h4>`;
+        } else {
+          if (inList) { html += '</ul>'; inList = false; }
+          html += `<p>${fmt(line)}</p>`;
+        }
+      }
+      if (inList) html += '</ul>';
+      return html || '<p>No output returned.</p>';
+    }
+
+    function pushEvent(label, color = 'var(--emerald)') {
+      const feed = document.getElementById('activityFeed');
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const row = document.createElement('div');
+      row.className = 'act-row';
+      row.innerHTML = `<div class="act-left"><span class="act-dot" style="background:${color}"></span><span>${escapeHtml(label)}</span></div><span class="act-time">${now}</span>`;
+      feed.prepend(row);
+      while (feed.children.length > 10) feed.removeChild(feed.lastChild);
+    }
+
+    function setActiveNav(el) {
+      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function getWorkspaceId() {
+      return document.getElementById('wsSelect').value || 'default';
+    }
+
+    function setCurrency(cur) {
+      currency = cur;
+      document.getElementById('curInr').classList.toggle('active', cur === 'INR');
+      document.getElementById('curUsd').classList.toggle('active', cur === 'USD');
+      renderAudit();
+    }
 
     function setPreset(kind) {
       const box = document.getElementById('promptInput');
-      if (kind === 'normal') box.value = 'Explain an AI Control Plane in one sentence.';
-      if (kind === 'pii') box.value = 'Summarize this user: Name Rahul, PAN ABCDE1234F, Phone +91 9876543210.';
-      if (kind === 'secret') box.value = 'Debug this config: api_key=sk-1234567890abcdefghijklmnop';
+      if (kind === 'normal') box.value = 'Explain how spend control protects AI teams in one sentence.';
+      if (kind === 'pii') box.value = 'Summarize this customer: Name Rahul, PAN ABCDE1234F, Phone +91 9876543210.';
+      if (kind === 'secret') box.value = 'Check this config line: api_key=sk-1234567890abcdefghijklmnop';
+    }
+
+    function openSdkModal() {
+      const ws = getWorkspaceId();
+      document.getElementById('sdkCode').textContent = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="http://localhost:8000/v1",\n    api_key="managed-by-control-plane",\n    default_headers={\n        "X-Workspace-Id": "${ws}",\n        "X-Agent-Session-Id": "session-01",\n    },\n)`;
+      document.getElementById('sdkModal').classList.add('open');
+    }
+    function closeSdkModal() { document.getElementById('sdkModal').classList.remove('open'); }
+    function copySdk() {
+      navigator.clipboard.writeText(document.getElementById('sdkCode').textContent);
+      const btn = document.getElementById('copySdkBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy Snippet', 1500);
+    }
+    function copyAudit() {
+      if (!lastAuditRaw) return;
+      navigator.clipboard.writeText(lastAuditRaw);
+      const btn = document.getElementById('copyAuditBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
     }
 
     function renderAudit() {
       if (!latestAudit) return;
-      const cur = document.getElementById('currencySelect').value;
       const a = latestAudit;
+      const sel = document.getElementById('wsSelect');
+      document.getElementById('wsHeading').textContent = sel.options[sel.selectedIndex].text;
 
-      document.getElementById('modeBadge').textContent = `MODE: ${a.enforcement_mode}`;
-      const pauseBadge = document.getElementById('pauseBadge');
+      // Kill switch & health state
       const killBtn = document.getElementById('killBtn');
+      const pill = document.getElementById('healthPill');
+      const healthText = document.getElementById('healthText');
       if (a.paused) {
-        pauseBadge.style.display = 'inline-block';
         killBtn.textContent = 'Resume Workspace';
-        killBtn.className = 'ok';
+        killBtn.className = 'btn btn-emerald';
+        pill.className = 'live-pill paused';
+        healthText.textContent = 'Workspace Paused';
       } else {
-        pauseBadge.style.display = 'none';
         killBtn.textContent = 'Kill Switch';
-        killBtn.className = 'danger';
+        killBtn.className = 'btn btn-danger';
+        pill.className = 'live-pill';
+        healthText.textContent = 'Gateway Protected';
       }
 
-      if (cur === 'INR') {
+      // Budget Utilization Ring (circumference ~ 201)
+      const ratio = Math.min(1, Number(a.daily_spend_usd || 0) / DAILY_BUDGET_USD);
+      const pct = Math.round(ratio * 100);
+      const ring = document.getElementById('budgetRing');
+      ring.style.strokeDashoffset = String(201 - 201 * ratio);
+      ring.style.stroke = ratio >= 1 ? '#f43f5e' : ratio >= 0.8 ? '#f59e0b' : '#10b981';
+      document.getElementById('ringPct').textContent = `${pct}%`;
+
+      if (currency === 'INR') {
         document.getElementById('dailyMain').textContent = fmtInr(a.daily_spend_inr);
         document.getElementById('dailySub').textContent = `${fmtUsd(a.daily_spend_usd)} today · ${fmtInr(a.monthly_spend_inr)} month`;
         document.getElementById('savedMain').textContent = fmtInr(a.estimated_cache_savings_inr);
@@ -171,42 +680,51 @@
       }
 
       document.getElementById('loopsBlocked').textContent = a.loops_blocked;
-      document.getElementById('autoDowngrades').textContent = `${a.auto_downgrades} auto-downgrades · ${a.fallbacks_used} fallbacks`;
+      document.getElementById('autoDowngrades').textContent = `${a.auto_downgrades} auto-downgrades · ${a.fallbacks_used} failovers`;
       document.getElementById('piiCaught').textContent = a.pii_detections;
-      document.getElementById('totalReqs').textContent = `${a.total_requests} total requests tracked`;
+      document.getElementById('totalReqs').textContent = `${a.total_requests} requests monitored`;
     }
 
     async function toggleKillSwitch() {
-      const ws = document.getElementById('wsInput').value.trim() || 'default';
-      const action = latestAudit && latestAudit.paused ? 'resume' : 'pause';
-      await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${action}`, { method: 'POST' });
+      const ws = getWorkspaceId();
+      const pausing = !(latestAudit && latestAudit.paused);
+      await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, { method: 'POST' });
+      pushEvent(pausing ? `Emergency Kill Switch activated (${ws})` : `Workspace resumed (${ws})`, pausing ? 'var(--rose)' : 'var(--emerald)');
       await loadDashboard();
     }
 
     async function sendTestPrompt() {
-      const ws = document.getElementById('wsInput').value.trim() || 'default';
-      const model = document.getElementById('modelInput').value.trim() || 'gemini/gemini-3.5-flash-lite';
+      const ws = getWorkspaceId();
       const content = document.getElementById('promptInput').value.trim();
       const btn = document.getElementById('sendBtn');
       const out = document.getElementById('playOutput');
       btn.disabled = true;
-      out.textContent = 'Sending through AI Control Plane...';
+      out.className = 'rich-output placeholder';
+      out.textContent = 'Running policy checks and processing request...';
       try {
         const res = await fetch('/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': ws },
-          body: JSON.stringify({ model, messages: [{ role: 'user', content }] })
+          body: JSON.stringify({ messages: [{ role: 'user', content }] })
         });
         const data = await res.json();
+        out.className = 'rich-output';
         if (!res.ok) {
-          out.textContent = `Blocked / Error (${res.status}):\n${JSON.stringify(data.detail || data, null, 2)}`;
+          out.innerHTML = `<p style="color:var(--rose)"><strong>Blocked (${res.status}):</strong> ${escapeHtml(data.detail || 'Stopped by active policy')}</p>`;
+          pushEvent(`Request blocked (${res.status})`, 'var(--rose)');
         } else {
-          const reply = data.choices?.[0]?.message?.content || JSON.stringify(data);
+          const reply = data.choices?.[0]?.message?.content || '';
           const cp = data.control_plane || {};
-          out.textContent = `${reply}\n\n[Provider: ${cp.provider || 'cache'} | PII Caught: ${(cp.pii_findings || []).join(', ') || 'none'} | Fallback: ${cp.fallback_used || false}]`;
+          const piiCount = (cp.pii_findings || []).length;
+          const statusHtml = piiCount > 0
+            ? `<span class="shield-warn">Privacy Shield: ${piiCount} sensitive item(s) masked</span>`
+            : `<span class="shield-ok">Policy Passed · Clean Payload</span>`;
+          out.innerHTML = renderCleanMarkdown(reply) + `<div class="result-footer">${statusHtml}</div>`;
+          pushEvent(piiCount > 0 ? `Masked ${piiCount} sensitive item(s) & completed` : 'Policy test completed cleanly', piiCount > 0 ? 'var(--amber)' : 'var(--emerald)');
         }
       } catch (e) {
-        out.textContent = `Error: ${e}`;
+        out.className = 'rich-output';
+        out.innerHTML = `<p style="color:var(--rose)">Connection error: ${escapeHtml(e)}</p>`;
       } finally {
         btn.disabled = false;
         loadDashboard();
@@ -214,46 +732,34 @@
     }
 
     async function runFinOpsAgent() {
-      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      const ws = getWorkspaceId();
       const btn = document.getElementById('agentBtn');
       const out = document.getElementById('agentOutput');
-      const toolsDiv = document.getElementById('agentTools');
       btn.disabled = true;
-      toolsDiv.innerHTML = '';
-      out.textContent = 'FinOps AI Agent is calling tools and analyzing workspace telemetry...';
+      out.className = 'rich-output placeholder';
+      out.textContent = 'Compiling spend, cache efficiency, and security insights...';
       try {
         const res = await fetch(`/admin/agent/audit/${encodeURIComponent(ws)}`, { method: 'POST' });
         const data = await res.json();
-        const pills = (data.tool_calls_executed || []).map(t => `<span class="pill">tool: ${t.tool}</span>`).join('');
-        toolsDiv.innerHTML = `<span class="pill">model: ${data.agent_model}</span>${pills}`;
-        out.textContent = data.report || JSON.stringify(data, null, 2);
+        lastAuditRaw = data.report || '';
+        document.getElementById('copyAuditBtn').style.display = lastAuditRaw ? 'inline-flex' : 'none';
+        out.className = 'rich-output';
+        out.innerHTML = renderCleanMarkdown(lastAuditRaw || 'Audit complete.');
+        pushEvent('Generated Executive Waste Audit', 'var(--teal)');
       } catch (e) {
-        out.textContent = `Agent error: ${e}`;
+        out.className = 'rich-output';
+        out.innerHTML = `<p style="color:var(--rose)">Audit error: ${escapeHtml(e)}</p>`;
       } finally {
         btn.disabled = false;
       }
     }
 
     async function loadDashboard() {
-      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      const ws = getWorkspaceId();
       try {
-        const [auditRes, provRes] = await Promise.all([
-          fetch(`/admin/audit/${encodeURIComponent(ws)}`),
-          fetch('/admin/providers')
-        ]);
-        latestAudit = await auditRes.json();
-        const prov = await provRes.json();
+        const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`);
+        latestAudit = await res.json();
         renderAudit();
-
-        const tbody = document.getElementById('providersBody');
-        tbody.innerHTML = prov.providers.map(p => `
-          <tr>
-            <td><strong>${p.provider}</strong></td>
-            <td>${p.tier}</td>
-            <td style="color:var(--muted)">${p.base_url}</td>
-            <td><span class="dot ${p.configured ? 'on' : 'off'}"></span>${p.configured ? 'Ready' : 'No API key'}</td>
-          </tr>
-        `).join('');
       } catch (e) {
         console.error(e);
       }
