@@ -256,6 +256,33 @@ def record_audit_event(
     provider: str | None = None,
     model: str | None = None,
 ) -> None:
+    # Persist restart-proof counters in Redis hash when Redis is connected
+    r = get_redis()
+    if r is not None:
+        try:
+            key = f"cc:audit:{workspace_id}"
+            pipe = r.pipeline()
+            pipe.hincrby(key, "total_requests", 1)
+            if cached:
+                pipe.hincrby(key, "cache_hits", 1)
+                if cache_savings_usd > 0:
+                    pipe.hincrbyfloat(key, "estimated_cache_savings_usd", cache_savings_usd)
+            if loop_blocked:
+                pipe.hincrby(key, "loops_blocked", 1)
+            if pii_count > 0:
+                pipe.hincrby(key, "pii_detections", pii_count)
+            if auto_downgraded:
+                pipe.hincrby(key, "auto_downgrades", 1)
+            if fallback_used:
+                pipe.hincrby(key, "fallbacks_used", 1)
+            if spend_usd > 0:
+                pipe.hincrbyfloat(key, "total_spend_usd", spend_usd)
+            pipe.execute()
+            return
+        except Exception:
+            pass
+
+    # Local dev in-memory fallback when Redis is not running
     stats = _mem_audit[workspace_id]
     stats["total_requests"] += 1
     if cached:
@@ -307,21 +334,57 @@ def is_workspace_paused(workspace_id: str) -> bool:
 def get_waste_audit_summary(workspace_id: str) -> dict:
     settings = get_settings()
     daily_spend, monthly_spend = get_spend(workspace_id)
-    stats = _mem_audit[workspace_id]
     rate = settings.usd_to_inr_rate
-    total_spend = round(stats["total_spend_usd"], 6)
-    cache_savings = round(stats["estimated_cache_savings_usd"], 6)
+
+    total_requests = 0
+    cache_hits = 0
+    cache_savings = 0.0
+    total_spend = 0.0
+    loops_blocked = 0
+    pii_detections = 0
+    auto_downgrades = 0
+    fallbacks_used = 0
+    provider_counts: dict = {}
+    model_counts: dict = {}
+
+    loaded_from_redis = False
+    r = get_redis()
+    if r is not None:
+        try:
+            raw = r.hgetall(f"cc:audit:{workspace_id}") or {}
+            total_requests = int(raw.get("total_requests", 0))
+            cache_hits = int(raw.get("cache_hits", 0))
+            cache_savings = round(float(raw.get("estimated_cache_savings_usd", 0.0)), 6)
+            total_spend = round(float(raw.get("total_spend_usd", 0.0)), 6)
+            loops_blocked = int(raw.get("loops_blocked", 0))
+            pii_detections = int(raw.get("pii_detections", 0))
+            auto_downgrades = int(raw.get("auto_downgrades", 0))
+            fallbacks_used = int(raw.get("fallbacks_used", 0))
+            loaded_from_redis = True
+        except Exception:
+            pass
+
+    if not loaded_from_redis:
+        stats = _mem_audit[workspace_id]
+        total_requests = stats["total_requests"]
+        cache_hits = stats["cache_hits"]
+        cache_savings = round(stats["estimated_cache_savings_usd"], 6)
+        total_spend = round(stats["total_spend_usd"], 6)
+        loops_blocked = stats["loops_blocked"]
+        pii_detections = stats["pii_detections"]
+        auto_downgrades = stats["auto_downgrades"]
+        fallbacks_used = stats["fallbacks_used"]
+        provider_counts = dict(stats["provider_counts"])
+        model_counts = dict(stats["model_counts"])
 
     return {
         "workspace_id": workspace_id,
         "paused": is_workspace_paused(workspace_id),
         "enforcement_mode": settings.enforcement_mode,
-        "total_requests": stats["total_requests"],
-        "cache_hits": stats["cache_hits"],
-        "cache_hit_rate_pct": round(
-            (stats["cache_hits"] / stats["total_requests"]) * 100, 1
-        )
-        if stats["total_requests"]
+        "total_requests": total_requests,
+        "cache_hits": cache_hits,
+        "cache_hit_rate_pct": round((cache_hits / total_requests) * 100, 1)
+        if total_requests
         else 0.0,
         "daily_spend_usd": daily_spend,
         "daily_spend_inr": round(daily_spend * rate, 2),
@@ -331,10 +394,10 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
         "total_spend_inr": round(total_spend * rate, 2),
         "estimated_cache_savings_usd": cache_savings,
         "estimated_cache_savings_inr": round(cache_savings * rate, 2),
-        "loops_blocked": stats["loops_blocked"],
-        "pii_detections": stats["pii_detections"],
-        "auto_downgrades": stats["auto_downgrades"],
-        "fallbacks_used": stats["fallbacks_used"],
-        "provider_counts": dict(stats["provider_counts"]),
-        "model_counts": dict(stats["model_counts"]),
+        "loops_blocked": loops_blocked,
+        "pii_detections": pii_detections,
+        "auto_downgrades": auto_downgrades,
+        "fallbacks_used": fallbacks_used,
+        "provider_counts": provider_counts,
+        "model_counts": model_counts,
     }
