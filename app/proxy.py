@@ -246,9 +246,12 @@ async def _stream_completion(
             usage_out = count_tokens("".join(collected_text_parts), target.requested_model)
 
         actual_cost = estimate_cost(target.requested_model, usage_in, usage_out, cached_tok)
+        fast_cost = estimate_cost(settings.downgrade_model, usage_in, usage_out, cached_tok)
+        avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if usage_in <= 600 else 0.0
         add_spend(workspace_id, actual_cost)
         record_audit_event(
             workspace_id,
+            avoidable_extra_spend_usd=avoidable_extra,
             pii_count=pii_count,
             auto_downgraded=auto_downgraded,
             fallback_used=fallback_used,
@@ -300,6 +303,14 @@ async def forward_chat_completion(
     messages, pii_findings = _scrub_messages(raw_messages, mode=mode)
     pii_count = len(pii_findings)
 
+    # Pre-calculate estimated call cost for loop savings & budget checks
+    prompt_text = " ".join(
+        m.get("content", "") for m in messages if isinstance(m.get("content"), str)
+    )
+    est_prompt_tokens = count_tokens(prompt_text, requested_model)
+    est_completion_tokens = payload.get("max_tokens") or 256
+    est_cost = estimate_cost(requested_model, est_prompt_tokens, est_completion_tokens)
+
     # 2. Agent runaway loop circuit breaker (velocity + repeated pattern)
     msg_hash = hashlib.sha256(
         json.dumps(messages, sort_keys=True).encode()
@@ -308,7 +319,12 @@ async def forward_chat_completion(
         workspace_id, msg_hash, session_id=session_id
     )
     if loop_detected:
-        record_audit_event(workspace_id, loop_blocked=True, pii_count=pii_count)
+        record_audit_event(
+            workspace_id,
+            loop_blocked=True,
+            loop_savings_usd=est_cost,
+            pii_count=pii_count,
+        )
         await _send_slack_alert(
             f"[AI Control Plane] Loop detected in workspace `{workspace_id}` (session: `{session_id or 'none'}`): {loop_reason}"
         )
@@ -316,12 +332,6 @@ async def forward_chat_completion(
             raise HTTPException(status_code=429, detail=loop_reason)
 
     # 3. Cache check (non-streaming)
-    prompt_text = " ".join(
-        m.get("content", "") for m in messages if isinstance(m.get("content"), str)
-    )
-    est_prompt_tokens = count_tokens(prompt_text, requested_model)
-    est_completion_tokens = payload.get("max_tokens") or 256
-    est_cost = estimate_cost(requested_model, est_prompt_tokens, est_completion_tokens)
 
     if not is_streaming:
         cached = get_cached(workspace_id, requested_model, messages)
@@ -414,11 +424,14 @@ async def forward_chat_completion(
         prompt_details = usage.get("prompt_tokens_details") or {}
         cached_tok = prompt_details.get("cached_tokens", 0)
         actual_cost = estimate_cost(target.requested_model, in_tok, out_tok, cached_tok)
+        fast_cost = estimate_cost(settings.downgrade_model, in_tok, out_tok, cached_tok)
+        avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if in_tok <= 600 else 0.0
 
         add_spend(workspace_id, actual_cost)
         set_cached(workspace_id, requested_model, messages, data)
         record_audit_event(
             workspace_id,
+            avoidable_extra_spend_usd=avoidable_extra,
             pii_count=pii_count,
             auto_downgraded=auto_downgraded,
             fallback_used=fallback_used,

@@ -56,16 +56,18 @@ def _execute_tool(name: str, args: dict, default_workspace: str) -> dict:
         summary = get_waste_audit_summary(ws)
         rate = get_settings().usd_to_inr_rate
         projected_monthly_usd = round(max(summary["daily_spend_usd"] * 30.0, summary["monthly_spend_usd"]), 4)
-        est_cache_opt_usd = round(projected_monthly_usd * 0.20, 4)
-        est_route_opt_usd = round(projected_monthly_usd * 0.35, 4)
-        total_opt_usd = round(est_cache_opt_usd + est_route_opt_usd, 4)
+        measured_daily_savings_usd = summary["total_savings_usd"]
+        projected_savings_usd = round(max(measured_daily_savings_usd * 30.0, projected_monthly_usd * 0.40), 4)
         return {
             "workspace_id": ws,
             "projected_monthly_spend_usd": projected_monthly_usd,
             "projected_monthly_spend_inr": round(projected_monthly_usd * rate, 2),
-            "potential_monthly_savings_usd": total_opt_usd,
-            "potential_monthly_savings_inr": round(total_opt_usd * rate, 2),
-            "assumptions": "20% duplicate prompt caching + 35% smart downgrade routing",
+            "measured_cache_savings_inr": summary["estimated_cache_savings_inr"],
+            "measured_loop_savings_inr": summary["loop_savings_inr"],
+            "measured_avoidable_extra_spend_inr": summary["avoidable_extra_spend_inr"],
+            "total_measured_savings_inr": summary["total_savings_inr"],
+            "potential_monthly_savings_usd": projected_savings_usd,
+            "potential_monthly_savings_inr": round(projected_savings_usd * rate, 2),
         }
     return {"error": f"Unknown tool: {name}"}
 
@@ -74,18 +76,18 @@ def _deterministic_fallback_report(workspace_id: str) -> str:
     s = get_waste_audit_summary(workspace_id)
     sim = _execute_tool("simulate_monthly_savings", {"workspace_id": workspace_id}, workspace_id)
     lines = [
-        f"AI Waste Audit — Workspace `{workspace_id}`",
-        f"- Spend: ₹{s['daily_spend_inr']:.2f} today (${s['daily_spend_usd']:.4f}) | ₹{s['monthly_spend_inr']:.2f} this month.",
-        f"- Cache efficiency: {s['cache_hit_rate_pct']}% hit rate ({s['cache_hits']} hits, ₹{s['estimated_cache_savings_inr']:.2f} saved).",
-        f"- Protection: {s['loops_blocked']} runaway loops blocked, {s['pii_detections']} secrets/PII caught, {s['auto_downgrades']} auto-downgrades, {s['fallbacks_used']} provider fallbacks.",
-        f"- 30-Day Projection: ~₹{sim['projected_monthly_spend_inr']:.2f}/mo projected; up to ₹{sim['potential_monthly_savings_inr']:.2f}/mo savable via caching + auto-downgrade.",
+        f"### Executive Waste Audit — Workspace {workspace_id}",
+        f"- **Spend:** ₹{s['daily_spend_inr']:.2f} today (${s['daily_spend_usd']:.4f}) | ₹{s['monthly_spend_inr']:.2f} this month.",
+        f"- **Total Savings & Waste Found:** ₹{s['total_savings_inr']:.2f} (Cache: ₹{s['estimated_cache_savings_inr']:.2f} · Loop Spend Prevented: ₹{s['loop_savings_inr']:.2f} · Avoidable Extra Spend: ₹{s['avoidable_extra_spend_inr']:.2f}).",
+        f"- **Protection:** {s['loops_blocked']} runaway loops blocked, {s['pii_detections']} sensitive items shielded, {s['auto_downgrades']} auto-downgrades.",
+        f"- **30-Day Projection:** ~₹{sim['projected_monthly_spend_inr']:.2f}/mo spend; ~₹{sim['potential_monthly_savings_inr']:.2f}/mo projected savings.",
     ]
     if s["pii_detections"] > 0:
-        lines.append("- Action: Keep ENFORCEMENT_MODE=enforce active — PII/secrets were detected in live prompts.")
-    if s["loops_blocked"] > 0:
-        lines.append("- Action: Inspect looping agent sessions and lower MAX_CALLS_PER_MINUTE if needed.")
+        lines.append("- **Action:** Keep protection enforced — sensitive data was intercepted in live prompts.")
+    if s["avoidable_extra_spend_inr"] > 0:
+        lines.append("- **Action:** Enable auto-downgrade routing for routine prompts to eliminate avoidable extra spend.")
     if s["total_requests"] == 0:
-        lines.append("- Action: Send a few test requests in the Playground to populate live telemetry.")
+        lines.append("- **Action:** Send a few test requests in the Policy Simulator to populate live telemetry.")
     return "\n".join(lines)
 
 

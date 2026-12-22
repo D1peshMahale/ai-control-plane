@@ -20,6 +20,8 @@ _mem_audit: dict[str, dict] = defaultdict(
         "total_requests": 0,
         "cache_hits": 0,
         "estimated_cache_savings_usd": 0.0,
+        "loop_savings_usd": 0.0,
+        "avoidable_extra_spend_usd": 0.0,
         "loops_blocked": 0,
         "pii_detections": 0,
         "auto_downgrades": 0,
@@ -249,6 +251,8 @@ def record_audit_event(
     cached: bool = False,
     cache_savings_usd: float = 0.0,
     loop_blocked: bool = False,
+    loop_savings_usd: float = 0.0,
+    avoidable_extra_spend_usd: float = 0.0,
     pii_count: int = 0,
     auto_downgraded: bool = False,
     fallback_used: bool = False,
@@ -269,6 +273,10 @@ def record_audit_event(
                     pipe.hincrbyfloat(key, "estimated_cache_savings_usd", cache_savings_usd)
             if loop_blocked:
                 pipe.hincrby(key, "loops_blocked", 1)
+                if loop_savings_usd > 0:
+                    pipe.hincrbyfloat(key, "loop_savings_usd", loop_savings_usd)
+            if avoidable_extra_spend_usd > 0:
+                pipe.hincrbyfloat(key, "avoidable_extra_spend_usd", avoidable_extra_spend_usd)
             if pii_count > 0:
                 pipe.hincrby(key, "pii_detections", pii_count)
             if auto_downgraded:
@@ -290,6 +298,9 @@ def record_audit_event(
         stats["estimated_cache_savings_usd"] += cache_savings_usd
     if loop_blocked:
         stats["loops_blocked"] += 1
+        stats["loop_savings_usd"] += loop_savings_usd
+    if avoidable_extra_spend_usd > 0:
+        stats["avoidable_extra_spend_usd"] += avoidable_extra_spend_usd
     if pii_count > 0:
         stats["pii_detections"] += pii_count
     if auto_downgraded:
@@ -339,6 +350,8 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
     total_requests = 0
     cache_hits = 0
     cache_savings = 0.0
+    loop_savings = 0.0
+    avoidable_extra = 0.0
     total_spend = 0.0
     loops_blocked = 0
     pii_detections = 0
@@ -355,6 +368,8 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
             total_requests = int(raw.get("total_requests", 0))
             cache_hits = int(raw.get("cache_hits", 0))
             cache_savings = round(float(raw.get("estimated_cache_savings_usd", 0.0)), 6)
+            loop_savings = round(float(raw.get("loop_savings_usd", 0.0)), 6)
+            avoidable_extra = round(float(raw.get("avoidable_extra_spend_usd", 0.0)), 6)
             total_spend = round(float(raw.get("total_spend_usd", 0.0)), 6)
             loops_blocked = int(raw.get("loops_blocked", 0))
             pii_detections = int(raw.get("pii_detections", 0))
@@ -369,6 +384,8 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
         total_requests = stats["total_requests"]
         cache_hits = stats["cache_hits"]
         cache_savings = round(stats["estimated_cache_savings_usd"], 6)
+        loop_savings = round(stats["loop_savings_usd"], 6)
+        avoidable_extra = round(stats["avoidable_extra_spend_usd"], 6)
         total_spend = round(stats["total_spend_usd"], 6)
         loops_blocked = stats["loops_blocked"]
         pii_detections = stats["pii_detections"]
@@ -376,6 +393,8 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
         fallbacks_used = stats["fallbacks_used"]
         provider_counts = dict(stats["provider_counts"])
         model_counts = dict(stats["model_counts"])
+
+    total_savings = round(cache_savings + loop_savings + avoidable_extra, 6)
 
     return {
         "workspace_id": workspace_id,
@@ -394,6 +413,12 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
         "total_spend_inr": round(total_spend * rate, 2),
         "estimated_cache_savings_usd": cache_savings,
         "estimated_cache_savings_inr": round(cache_savings * rate, 2),
+        "loop_savings_usd": loop_savings,
+        "loop_savings_inr": round(loop_savings * rate, 2),
+        "avoidable_extra_spend_usd": avoidable_extra,
+        "avoidable_extra_spend_inr": round(avoidable_extra * rate, 2),
+        "total_savings_usd": total_savings,
+        "total_savings_inr": round(total_savings * rate, 2),
         "loops_blocked": loops_blocked,
         "pii_detections": pii_detections,
         "auto_downgrades": auto_downgrades,

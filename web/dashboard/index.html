@@ -427,15 +427,15 @@
         </div>
 
         <div class="card">
-          <div class="kpi-eyebrow">Cache Savings</div>
+          <div class="kpi-eyebrow">Savings & Waste Found</div>
           <div class="kpi-num" id="savedMain" style="color:var(--emerald)">₹0.00</div>
-          <div class="kpi-meta" id="savedSub">0% hit rate · $0.0000 saved</div>
+          <div class="kpi-meta" id="savedSub">Cache ₹0.00 · Extra Spend ₹0.00</div>
         </div>
 
         <div class="card">
           <div class="kpi-eyebrow">Loops Blocked</div>
           <div class="kpi-num" id="loopsBlocked" style="color:var(--rose)">0</div>
-          <div class="kpi-meta" id="autoDowngrades">0 auto-downgrades · 0 failovers</div>
+          <div class="kpi-meta" id="autoDowngrades">₹0.00 loop spend prevented</div>
         </div>
 
         <div class="card">
@@ -670,17 +670,18 @@ client = OpenAI(
       if (currency === 'INR') {
         document.getElementById('dailyMain').textContent = fmtInr(a.daily_spend_inr);
         document.getElementById('dailySub').textContent = `${fmtUsd(a.daily_spend_usd)} today · ${fmtInr(a.monthly_spend_inr)} month`;
-        document.getElementById('savedMain').textContent = fmtInr(a.estimated_cache_savings_inr);
-        document.getElementById('savedSub').textContent = `${a.cache_hit_rate_pct}% hit rate · ${fmtUsd(a.estimated_cache_savings_usd)} saved`;
+        document.getElementById('savedMain').textContent = fmtInr(a.total_savings_inr);
+        document.getElementById('savedSub').textContent = `Cache ${fmtInr(a.estimated_cache_savings_inr)} · Extra Spend ${fmtInr(a.avoidable_extra_spend_inr)}`;
+        document.getElementById('autoDowngrades').textContent = `${fmtInr(a.loop_savings_inr)} loop spend prevented`;
       } else {
         document.getElementById('dailyMain').textContent = fmtUsd(a.daily_spend_usd);
         document.getElementById('dailySub').textContent = `${fmtInr(a.daily_spend_inr)} today · ${fmtUsd(a.monthly_spend_usd)} month`;
-        document.getElementById('savedMain').textContent = fmtUsd(a.estimated_cache_savings_usd);
-        document.getElementById('savedSub').textContent = `${a.cache_hit_rate_pct}% hit rate · ${fmtInr(a.estimated_cache_savings_inr)} saved`;
+        document.getElementById('savedMain').textContent = fmtUsd(a.total_savings_usd);
+        document.getElementById('savedSub').textContent = `Cache ${fmtUsd(a.estimated_cache_savings_usd)} · Extra Spend ${fmtUsd(a.avoidable_extra_spend_usd)}`;
+        document.getElementById('autoDowngrades').textContent = `${fmtUsd(a.loop_savings_usd)} loop spend prevented`;
       }
 
       document.getElementById('loopsBlocked').textContent = a.loops_blocked;
-      document.getElementById('autoDowngrades').textContent = `${a.auto_downgrades} auto-downgrades · ${a.fallbacks_used} failovers`;
       document.getElementById('piiCaught').textContent = a.pii_detections;
       document.getElementById('totalReqs').textContent = `${a.total_requests} requests monitored`;
     }

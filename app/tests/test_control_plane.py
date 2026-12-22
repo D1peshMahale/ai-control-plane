@@ -248,6 +248,56 @@ class TestAIControlPlane(unittest.TestCase):
             self.assertEqual(body["tool_calls_executed"][0]["tool"], "get_workspace_telemetry")
             self.assertIn("Executive Audit", body["report"])
 
+    def test_avoidable_extra_spend_and_loop_savings_tracked(self):
+        settings = get_settings()
+        settings.openai_api_key = "sk-test-key"
+        settings.max_calls_per_minute = 1
+
+        ok_resp = FakeHTTPResponse(
+            200,
+            json_data={
+                "id": "chatcmpl-exp",
+                "choices": [{"message": {"role": "assistant", "content": "Billing"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+            },
+        )
+        mock_client = MagicMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.post = AsyncMock(return_value=ok_resp)
+
+        try:
+            with patch("app.proxy.httpx.AsyncClient", return_value=mock_client):
+                # Call 1: short routine prompt sent to expensive gpt-4o -> tracks avoidable_extra_spend_usd
+                r1 = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"X-Workspace-Id": "ws-roi", "X-Agent-Session-Id": "sess-roi"},
+                    json={
+                        "model": "openai/gpt-4o",
+                        "messages": [{"role": "user", "content": "Classify ticket: refund needed"}],
+                    },
+                )
+                self.assertEqual(r1.status_code, 200)
+
+                # Call 2 in same session -> blocked by velocity cap, tracks loop_savings_usd
+                r2 = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"X-Workspace-Id": "ws-roi", "X-Agent-Session-Id": "sess-roi"},
+                    json={
+                        "model": "openai/gpt-4o",
+                        "messages": [{"role": "user", "content": "Classify ticket: another refund"}],
+                    },
+                )
+                self.assertEqual(r2.status_code, 429)
+        finally:
+            settings.max_calls_per_minute = 30
+
+        audit = self.client.get("/admin/audit/ws-roi").json()
+        self.assertGreater(audit["avoidable_extra_spend_usd"], 0.0)
+        self.assertGreater(audit["loop_savings_usd"], 0.0)
+        self.assertGreater(audit["total_savings_usd"], 0.0)
+        self.assertGreater(audit["total_savings_inr"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
