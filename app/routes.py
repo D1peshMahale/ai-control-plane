@@ -93,6 +93,21 @@ async def providers_status():
     return {"providers": list_configured_providers()}
 
 
+@admin_router.post("/alerts/test")
+async def test_slack_alert():
+    """Send a test notification to the configured SLACK_WEBHOOK_URL."""
+    from app.proxy import _send_slack_alert
+
+    settings = get_settings()
+    if not settings.slack_webhook_url:
+        raise HTTPException(
+            status_code=400,
+            detail="SLACK_WEBHOOK_URL is not configured in .env",
+        )
+    await _send_slack_alert("[AI Control Plane] Test alert: Slack kill-switch & budget notifications are active!")
+    return {"status": "sent"}
+
+
 @admin_router.get("/workspaces/{workspace_id}")
 async def fetch_workspace(workspace_id: str):
     ws = get_workspace(workspace_id)
