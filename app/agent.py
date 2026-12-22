@@ -102,7 +102,7 @@ async def run_finops_audit_agent(workspace_id: str = "default") -> dict:
     tool_calls_log: list[dict] = []
 
     system_prompt = (
-        "You are the built-in FinOps & Security Analyst for AI Control Plane. "
+        "You are the built-in FinOps & Security Analyst for DHM Intelligence. "
         "Always call your tools first to gather real workspace telemetry and monthly savings projections. "
         "Then write a clean, executive Waste Audit (under 150 words) with exact INR (₹) and USD ($) figures, "
         "security/PII highlights, loop status, and 2-3 concrete optimization actions. "

@@ -5,7 +5,7 @@ from app.routes import admin_router, router
 
 settings = get_settings()
 
-app = FastAPI(title="AI Control Plane", version="0.1.0")
+app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.3.0")
 app.include_router(admin_router)
 app.include_router(router)
 
@@ -15,7 +15,7 @@ app.mount("/dashboard", StaticFiles(directory="web/dashboard", html=True), name=
 @app.get("/")
 async def root():
     return {
-        "service": "AI Control Plane",
+        "service": "DHM Intelligence",
         "docs": "/docs",
         "health": "/health",
         "dashboard": "/dashboard/",

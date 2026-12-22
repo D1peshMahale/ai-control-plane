@@ -326,7 +326,7 @@ async def forward_chat_completion(
             pii_count=pii_count,
         )
         await _send_slack_alert(
-            f"[AI Control Plane] Loop detected in workspace `{workspace_id}` (session: `{session_id or 'none'}`): {loop_reason}"
+            f"[DHM Intelligence] Loop detected in workspace `{workspace_id}` (session: `{session_id or 'none'}`): {loop_reason}"
         )
         if mode == "enforce":
             raise HTTPException(status_code=429, detail=loop_reason)
@@ -362,7 +362,7 @@ async def forward_chat_completion(
     budget_decision = evaluate_budget(eff_daily, eff_monthly, est_cost, workspace)
     if not budget_decision["allowed"] and mode == "enforce":
         await _send_slack_alert(
-            f"[AI Control Plane] Budget blocked workspace `{workspace_id}`: {budget_decision['reason']}"
+            f"[DHM Intelligence] Budget blocked workspace `{workspace_id}`: {budget_decision['reason']}"
         )
         raise HTTPException(status_code=402, detail=budget_decision["reason"])
 
@@ -373,7 +373,7 @@ async def forward_chat_completion(
             active_model = settings.downgrade_model
             auto_downgraded = True
             await _send_slack_alert(
-                f"[AI Control Plane] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
+                f"[DHM Intelligence] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
             )
 
     # 5. Multi-provider execution with automatic fallback on 429 / 5xx / network errors

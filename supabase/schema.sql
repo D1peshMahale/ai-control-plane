@@ -1,4 +1,4 @@
--- AI Control Plane — Supabase / PostgreSQL Schema
+-- DHM Intelligence — AI Control Plane (Supabase / PostgreSQL Schema)
 -- Run this once in your Supabase SQL Editor to enable persistent spend & audit logs.
 
 create table if not exists public.workspaces (

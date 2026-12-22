@@ -1,8 +1,8 @@
-# AI Control Plane
+# DHM Intelligence — AI Control Plane
 
-A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** (MIT License) to stop runaway AI agent loops, auto-downgrade models at 80% budget, route across multiple LLM providers with automatic failover, redact secrets & India DPDP PII locally, and run a built-in **FinOps AI Agent** for automated Waste Audits.
+A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** by **DHM Intelligence** (MIT License) to stop runaway AI agent loops, auto-downgrade models at 80% budget, route across multiple LLM providers with automatic failover, redact secrets & India DPDP PII locally, and run a built-in **FinOps AI Agent** for automated Waste Audits.
 
-Built in the open alongside the IIT Roorkee GenAI & Agentic AI program (starting at ₹0).
+Founded by **Dipesh Hemant Mahale** · Built in the open alongside the IIT Roorkee GenAI & Agentic AI program (starting at ₹0).
 
 ## Why Teams Use It
 - **Stop 3 AM Runaway Agent Bills:** Two-layer circuit breaker (session velocity + repeated prompt detection) plus a **1-click Emergency Kill Switch** (`HTTP 423 Locked`).
@@ -15,7 +15,7 @@ Built in the open alongside the IIT Roorkee GenAI & Agentic AI program (starting
 ## Architecture
 ```mermaid
 flowchart LR
-    App["App / AI Agent (1-line base_url)"] --> GW["AI Control Plane (FastAPI)"]
+    App["App / AI Agent (1-line base_url)"] --> GW["DHM Intelligence (FastAPI)"]
     GW --> KS["Kill Switch & Loop Breaker"]
     KS --> PII["Secrets & DPDP PII Shield"]
     PII --> Cache["Redis / In-Memory Cache"]

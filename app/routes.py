@@ -40,7 +40,7 @@ async def health_check():
     settings = get_settings()
     return {
         "status": "ok",
-        "service": "AI Control Plane",
+        "service": "DHM Intelligence",
         "version": "0.3.0",
         "enforcement_mode": settings.enforcement_mode,
     }
@@ -104,7 +104,7 @@ async def test_slack_alert():
             status_code=400,
             detail="SLACK_WEBHOOK_URL is not configured in .env",
         )
-    await _send_slack_alert("[AI Control Plane] Test alert: Slack kill-switch & budget notifications are active!")
+    await _send_slack_alert("[DHM Intelligence] Test alert: Slack kill-switch & budget notifications are active!")
     return {"status": "sent"}
 
 
