@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Control Plane — Live Spend & Agent Circuit Breaker</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 28px; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .sub { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input, select, textarea, button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; cursor: pointer; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.ok { background: var(--ok); color: #052e16; }
+    button.ghost { background: #334155; color: var(--text); font-weight: 500; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #0ea5e933; color: var(--accent); text-transform: uppercase; }
+    .badge.paused { background: #ef444433; color: var(--danger); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card-title { font-size: 1rem; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .label { color: var(--muted); font-size: 0.82rem; margin-bottom: 6px; }
+    .val { font-size: 1.55rem; font-weight: 700; }
+    .subval { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .presets button { padding: 5px 10px; font-size: 0.8rem; }
+    textarea { width: 100%; min-height: 76px; resize: vertical; margin-bottom: 10px; }
+    pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow-y: auto; margin: 10px 0 0; color: #e2e8f0; }
+    .pill { display: inline-block; background: #0ea5e922; color: var(--accent); border: 1px solid #0ea5e944; border-radius: 999px; padding: 2px 8px; font-size: 0.75rem; margin: 2px 4px 2px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    th { color: var(--muted); font-weight: 600; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+    .on { background: var(--ok); }
+    .off { background: var(--muted); }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>AI Control Plane <span id="modeBadge" class="badge">loading...</span> <span id="pauseBadge" class="badge paused" style="display:none">KILLED / PAUSED</span></h1>
+        <div class="sub">Multi-AI Gateway · Agent Circuit Breaker · Built-in FinOps AI Agent · <a href="/docs">OpenAPI Docs</a></div>
+      </div>
+      <div class="controls">
+        <select id="currencySelect" onchange="renderAudit()">
+          <option value="INR" selected>INR (₹)</option>
+          <option value="USD">USD ($)</option>
+        </select>
+        <input id="wsInput" value="default" placeholder="Workspace ID" style="width:120px" />
+        <button id="killBtn" class="danger" onclick="toggleKillSwitch()">Kill Switch</button>
+        <button onclick="loadDashboard()">Refresh</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Daily Spend</div>
+        <div class="val" id="dailyMain">₹0.00</div>
+        <div class="subval" id="dailySub">$0.0000 today · ₹0.00 month</div>
+      </div>
+      <div class="card">
+        <div class="label">Cache Savings</div>
+        <div class="val" id="savedMain" style="color:var(--ok)">₹0.00</div>
+        <div class="subval" id="savedSub">0% hit rate · $0.0000 saved</div>
+      </div>
+      <div class="card">
+        <div class="label">Runaway Loops Blocked</div>
+        <div class="val" id="loopsBlocked" style="color:var(--danger)">0</div>
+        <div class="subval" id="autoDowngrades">0 auto-downgrades · 0 fallbacks</div>
+      </div>
+      <div class="card">
+        <div class="label">Secrets & PII Caught</div>
+        <div class="val" id="piiCaught" style="color:var(--warn)">0</div>
+        <div class="subval" id="totalReqs">0 total requests tracked</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">
+          <span>Live Gateway Playground</span>
+          <input id="modelInput" value="gemini/gemini-3.5-flash-lite" style="width:220px;font-size:0.8rem;padding:5px 8px" />
+        </div>
+        <div class="presets">
+          <button class="ghost" onclick="setPreset('normal')">Normal Prompt</button>
+          <button class="ghost" onclick="setPreset('pii')">Test India PAN Leak</button>
+          <button class="ghost" onclick="setPreset('secret')">Test API Key Leak</button>
+        </div>
+        <textarea id="promptInput">Explain an AI Control Plane in one sentence.</textarea>
+        <button id="sendBtn" onclick="sendTestPrompt()">Send Through Gateway</button>
+        <pre id="playOutput">Ready — click "Send Through Gateway" to test live routing, caching, and PII scrubbing.</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>FinOps & Incident AI Agent</span>
+          <button id="agentBtn" onclick="runFinOpsAgent()">Run AI Waste Audit</button>
+        </div>
+        <div class="label">Autonomous tool-calling agent that inspects live telemetry, provider health, and 30-day INR/USD savings.</div>
+        <div id="agentTools" style="margin-top:6px"></div>
+        <pre id="agentOutput">Click "Run AI Waste Audit" to let the built-in AI Agent analyze this workspace.</pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Configured AI Providers (Multi-Model Pool)</span></div>
+      <table>
+        <thead>
+          <tr><th>Provider</th><th>Role / Tier</th><th>Endpoint</th><th>Status</th></tr>
+        </thead>
+        <tbody id="providersBody">
+          <tr><td colspan="4" style="color:var(--muted)">Loading providers...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let latestAudit = null;
+
+    function fmtInr(val) {
+      return '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtUsd(val) {
+      return '$' + Number(val || 0).toFixed(4);
+    }
+
+    function setPreset(kind) {
+      const box = document.getElementById('promptInput');
+      if (kind === 'normal') box.value = 'Explain an AI Control Plane in one sentence.';
+      if (kind === 'pii') box.value = 'Summarize this user: Name Rahul, PAN ABCDE1234F, Phone +91 9876543210.';
+      if (kind === 'secret') box.value = 'Debug this config: api_key=sk-1234567890abcdefghijklmnop';
+    }
+
+    function renderAudit() {
+      if (!latestAudit) return;
+      const cur = document.getElementById('currencySelect').value;
+      const a = latestAudit;
+
+      document.getElementById('modeBadge').textContent = `MODE: ${a.enforcement_mode}`;
+      const pauseBadge = document.getElementById('pauseBadge');
+      const killBtn = document.getElementById('killBtn');
+      if (a.paused) {
+        pauseBadge.style.display = 'inline-block';
+        killBtn.textContent = 'Resume Workspace';
+        killBtn.className = 'ok';
+      } else {
+        pauseBadge.style.display = 'none';
+        killBtn.textContent = 'Kill Switch';
+        killBtn.className = 'danger';
+      }
+
+      if (cur === 'INR') {
+        document.getElementById('dailyMain').textContent = fmtInr(a.daily_spend_inr);
+        document.getElementById('dailySub').textContent = `${fmtUsd(a.daily_spend_usd)} today · ${fmtInr(a.monthly_spend_inr)} month`;
+        document.getElementById('savedMain').textContent = fmtInr(a.estimated_cache_savings_inr);
+        document.getElementById('savedSub').textContent = `${a.cache_hit_rate_pct}% hit rate · ${fmtUsd(a.estimated_cache_savings_usd)} saved`;
+      } else {
+        document.getElementById('dailyMain').textContent = fmtUsd(a.daily_spend_usd);
+        document.getElementById('dailySub').textContent = `${fmtInr(a.daily_spend_inr)} today · ${fmtUsd(a.monthly_spend_usd)} month`;
+        document.getElementById('savedMain').textContent = fmtUsd(a.estimated_cache_savings_usd);
+        document.getElementById('savedSub').textContent = `${a.cache_hit_rate_pct}% hit rate · ${fmtInr(a.estimated_cache_savings_inr)} saved`;
+      }
+
+      document.getElementById('loopsBlocked').textContent = a.loops_blocked;
+      document.getElementById('autoDowngrades').textContent = `${a.auto_downgrades} auto-downgrades · ${a.fallbacks_used} fallbacks`;
+      document.getElementById('piiCaught').textContent = a.pii_detections;
+      document.getElementById('totalReqs').textContent = `${a.total_requests} total requests tracked`;
+    }
+
+    async function toggleKillSwitch() {
+      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      const action = latestAudit && latestAudit.paused ? 'resume' : 'pause';
+      await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${action}`, { method: 'POST' });
+      await loadDashboard();
+    }
+
+    async function sendTestPrompt() {
+      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      const model = document.getElementById('modelInput').value.trim() || 'gemini/gemini-3.5-flash-lite';
+      const content = document.getElementById('promptInput').value.trim();
+      const btn = document.getElementById('sendBtn');
+      const out = document.getElementById('playOutput');
+      btn.disabled = true;
+      out.textContent = 'Sending through AI Control Plane...';
+      try {
+        const res = await fetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': ws },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content }] })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          out.textContent = `Blocked / Error (${res.status}):\n${JSON.stringify(data.detail || data, null, 2)}`;
+        } else {
+          const reply = data.choices?.[0]?.message?.content || JSON.stringify(data);
+          const cp = data.control_plane || {};
+          out.textContent = `${reply}\n\n[Provider: ${cp.provider || 'cache'} | PII Caught: ${(cp.pii_findings || []).join(', ') || 'none'} | Fallback: ${cp.fallback_used || false}]`;
+        }
+      } catch (e) {
+        out.textContent = `Error: ${e}`;
+      } finally {
+        btn.disabled = false;
+        loadDashboard();
+      }
+    }
+
+    async function runFinOpsAgent() {
+      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      const btn = document.getElementById('agentBtn');
+      const out = document.getElementById('agentOutput');
+      const toolsDiv = document.getElementById('agentTools');
+      btn.disabled = true;
+      toolsDiv.innerHTML = '';
+      out.textContent = 'FinOps AI Agent is calling tools and analyzing workspace telemetry...';
+      try {
+        const res = await fetch(`/admin/agent/audit/${encodeURIComponent(ws)}`, { method: 'POST' });
+        const data = await res.json();
+        const pills = (data.tool_calls_executed || []).map(t => `<span class="pill">tool: ${t.tool}</span>`).join('');
+        toolsDiv.innerHTML = `<span class="pill">model: ${data.agent_model}</span>${pills}`;
+        out.textContent = data.report || JSON.stringify(data, null, 2);
+      } catch (e) {
+        out.textContent = `Agent error: ${e}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadDashboard() {
+      const ws = document.getElementById('wsInput').value.trim() || 'default';
+      try {
+        const [auditRes, provRes] = await Promise.all([
+          fetch(`/admin/audit/${encodeURIComponent(ws)}`),
+          fetch('/admin/providers')
+        ]);
+        latestAudit = await auditRes.json();
+        const prov = await provRes.json();
+        renderAudit();
+
+        const tbody = document.getElementById('providersBody');
+        tbody.innerHTML = prov.providers.map(p => `
+          <tr>
+            <td><strong>${p.provider}</strong></td>
+            <td>${p.tier}</td>
+            <td style="color:var(--muted)">${p.base_url}</td>
+            <td><span class="dot ${p.configured ? 'on' : 'off'}"></span>${p.configured ? 'Ready' : 'No API key'}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    loadDashboard();
+    setInterval(loadDashboard, 10000);
+  </script>
+</body>
+</html>
