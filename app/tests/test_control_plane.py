@@ -298,6 +298,20 @@ class TestAIControlPlane(unittest.TestCase):
         self.assertGreater(audit["total_savings_usd"], 0.0)
         self.assertGreater(audit["total_savings_inr"], 0.0)
 
+    def test_live_enforcement_mode_switch(self):
+        # Switch to monitor mode live via API
+        r = self.client.post("/admin/mode", json={"mode": "monitor"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["mode"], "monitor")
+
+        self.assertEqual(self.client.get("/admin/mode").json()["mode"], "monitor")
+        self.assertEqual(self.client.get("/health").json()["enforcement_mode"], "monitor")
+        self.assertEqual(self.client.get("/admin/audit/ws-mode").json()["enforcement_mode"], "monitor")
+
+        # Invalid mode returns 400
+        bad = self.client.post("/admin/mode", json={"mode": "turbo"})
+        self.assertEqual(bad.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

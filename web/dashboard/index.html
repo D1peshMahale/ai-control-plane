@@ -400,6 +400,11 @@
           <div class="page-sub">Real-time spend governance, loop circuit-breaking, and data privacy enforcement.</div>
         </div>
         <div class="toolbar">
+          <div class="seg" role="group" aria-label="Enforcement Mode" title="Live protection mode (no restart needed)">
+            <button id="modeMonitor" onclick="setMode('monitor')">Monitor</button>
+            <button id="modeRedact" onclick="setMode('redact')">Redact</button>
+            <button id="modeEnforce" class="active" onclick="setMode('enforce')">Enforce</button>
+          </div>
           <div class="seg" role="group" aria-label="Currency">
             <button id="curInr" class="active" onclick="setCurrency('INR')">₹ INR</button>
             <button id="curUsd" onclick="setCurrency('USD')">$ USD</button>
@@ -659,6 +664,11 @@ client = OpenAI(
         healthText.textContent = 'Gateway Protected';
       }
 
+      // Sync live enforcement mode switch
+      if (a.enforcement_mode) {
+        updateModeButtons(a.enforcement_mode);
+      }
+
       // Budget Utilization Ring (circumference ~ 201)
       const ratio = Math.min(1, Number(a.daily_spend_usd || 0) / DAILY_BUDGET_USD);
       const pct = Math.round(ratio * 100);
@@ -684,6 +694,43 @@ client = OpenAI(
       document.getElementById('loopsBlocked').textContent = a.loops_blocked;
       document.getElementById('piiCaught').textContent = a.pii_detections;
       document.getElementById('totalReqs').textContent = `${a.total_requests} requests monitored`;
+    }
+
+    function updateModeButtons(mode) {
+      const m = (mode || 'enforce').toLowerCase();
+      document.getElementById('modeMonitor').className = m === 'monitor' ? 'active' : '';
+      document.getElementById('modeRedact').className = m === 'redact' ? 'active' : '';
+      document.getElementById('modeEnforce').className = m === 'enforce' ? 'active' : '';
+      const pill = document.getElementById('healthPill');
+      const healthText = document.getElementById('healthText');
+      if (latestAudit && !latestAudit.paused && pill && healthText) {
+        if (m === 'monitor') {
+          healthText.textContent = 'Monitor Mode (Log Only)';
+        } else if (m === 'redact') {
+          healthText.textContent = 'Redact Mode (PII Shield)';
+        } else {
+          healthText.textContent = 'Gateway Protected';
+        }
+      }
+    }
+
+    async function setMode(mode) {
+      try {
+        const res = await fetch('/admin/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (latestAudit) latestAudit.enforcement_mode = data.mode;
+        updateModeButtons(data.mode);
+        if (typeof addEvent === 'function') {
+          addEvent(`Mode switched to ${data.mode.toUpperCase()} (live, no restart)`, data.mode === 'monitor' ? 'warn' : 'ok');
+        }
+      } catch (e) {
+        console.error('Failed to switch mode:', e);
+      }
     }
 
     async function toggleKillSwitch() {

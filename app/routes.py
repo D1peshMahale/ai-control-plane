@@ -3,7 +3,13 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent import run_finops_audit_agent
-from app.cache import get_waste_audit_summary, set_workspace_paused
+from app.cache import (
+    VALID_ENFORCEMENT_MODES,
+    get_enforcement_mode,
+    get_waste_audit_summary,
+    set_enforcement_mode,
+    set_workspace_paused,
+)
 from app.config import get_settings
 from app.database import get_workspace, upsert_workspace
 from app.proxy import forward_chat_completion, list_configured_providers
@@ -35,6 +41,10 @@ class WorkspaceConfig(BaseModel):
     active: bool = True
 
 
+class ModeConfig(BaseModel):
+    mode: str
+
+
 @router.get("/health")
 async def health_check():
     settings = get_settings()
@@ -42,7 +52,7 @@ async def health_check():
         "status": "ok",
         "service": "DHM Intelligence",
         "version": "0.3.0",
-        "enforcement_mode": settings.enforcement_mode,
+        "enforcement_mode": get_enforcement_mode(),
     }
 
 
@@ -85,6 +95,25 @@ async def resume_workspace(workspace_id: str):
     """Resume a paused workspace."""
     set_workspace_paused(workspace_id, False)
     return {"workspace_id": workspace_id, "paused": False, "status": "active"}
+
+
+@admin_router.get("/mode")
+async def fetch_mode():
+    """Get the live enforcement mode (monitor, redact, enforce)."""
+    return {"mode": get_enforcement_mode(), "valid_modes": list(VALID_ENFORCEMENT_MODES)}
+
+
+@admin_router.post("/mode")
+async def update_mode(config: ModeConfig):
+    """Switch the live enforcement mode without restarting the server."""
+    desired = config.mode.strip().lower()
+    if desired not in VALID_ENFORCEMENT_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid mode '{config.mode}'. Choose one of: {', '.join(VALID_ENFORCEMENT_MODES)}",
+        )
+    active = set_enforcement_mode(desired)
+    return {"mode": active, "status": "updated"}
 
 
 @admin_router.get("/providers")

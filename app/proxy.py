@@ -11,6 +11,7 @@ from app.cache import (
     add_spend,
     check_runaway_loop,
     get_cached,
+    get_enforcement_mode,
     get_spend,
     is_workspace_paused,
     record_audit_event,
@@ -294,7 +295,7 @@ async def forward_chat_completion(
             status_code=423,
             detail=f"Workspace '{workspace_id}' is paused by emergency kill switch",
         )
-    mode = settings.enforcement_mode.lower()
+    mode = get_enforcement_mode()
     requested_model = payload.get("model") or settings.default_model
     raw_messages = payload.get("messages", [])
     is_streaming = bool(payload.get("stream", False))

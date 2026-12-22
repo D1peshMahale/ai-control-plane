@@ -15,6 +15,8 @@ _mem_loop_hashes: dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
 _mem_session_timestamps: dict[str, deque] = defaultdict(deque)
 _mem_spend: dict[str, float] = defaultdict(float)
 _mem_paused: dict[str, bool] = {}
+_mem_mode: dict[str, str] = {}
+VALID_ENFORCEMENT_MODES = ("monitor", "redact", "enforce")
 _mem_audit: dict[str, dict] = defaultdict(
     lambda: {
         "total_requests": 0,
@@ -40,6 +42,7 @@ def reset_memory_state() -> None:
     _mem_session_timestamps.clear()
     _mem_spend.clear()
     _mem_paused.clear()
+    _mem_mode.clear()
     _mem_audit.clear()
 
 
@@ -399,7 +402,7 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
     return {
         "workspace_id": workspace_id,
         "paused": is_workspace_paused(workspace_id),
-        "enforcement_mode": settings.enforcement_mode,
+        "enforcement_mode": get_enforcement_mode(),
         "total_requests": total_requests,
         "cache_hits": cache_hits,
         "cache_hit_rate_pct": round((cache_hits / total_requests) * 100, 1)
@@ -426,3 +429,34 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
         "provider_counts": provider_counts,
         "model_counts": model_counts,
     }
+
+
+def get_enforcement_mode() -> str:
+    """Return the active enforcement mode (monitor, redact, enforce)."""
+    r = get_redis()
+    if r is not None:
+        try:
+            val = r.get("cc:config:enforcement_mode")
+            if val and val.lower() in VALID_ENFORCEMENT_MODES:
+                return val.lower()
+        except Exception:
+            pass
+    mem_val = _mem_mode.get("mode")
+    if mem_val and mem_val in VALID_ENFORCEMENT_MODES:
+        return mem_val
+    return get_settings().enforcement_mode.lower()
+
+
+def set_enforcement_mode(mode: str) -> str:
+    """Persist a live enforcement mode override (no restart needed)."""
+    clean = mode.strip().lower()
+    if clean not in VALID_ENFORCEMENT_MODES:
+        raise ValueError(f"Invalid mode: {mode}")
+    r = get_redis()
+    if r is not None:
+        try:
+            r.set("cc:config:enforcement_mode", clean)
+        except Exception:
+            pass
+    _mem_mode["mode"] = clean
+    return clean
