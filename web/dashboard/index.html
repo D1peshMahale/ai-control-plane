@@ -6,39 +6,39 @@
   <title>DHM Intelligence — AI Control Plane</title>
   <style>
     :root {
-      --bg: #07080a;
-      --rail: #0b0d11;
-      --surface: rgba(18, 20, 26, 0.82);
-      --surface-solid: #12141a;
-      --surface-hover: #171a22;
+      --bg: #07080b;
+      --rail: #0b0d12;
+      --surface: rgba(17, 20, 27, 0.88);
+      --surface-solid: #11141b;
+      --surface-elevated: #171b24;
       --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --text: #f4f4f6;
-      --muted: #8b91a0;
-      --dim: #5c6270;
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f3f5f8;
+      --muted: #8f96a6;
+      --dim: #5e6575;
       --emerald: #10b981;
-      --emerald-glow: rgba(16, 185, 129, 0.22);
+      --emerald-soft: rgba(16, 185, 129, 0.14);
       --teal: #14b8a6;
       --amber: #f59e0b;
-      --amber-glow: rgba(245, 158, 11, 0.18);
+      --amber-soft: rgba(245, 158, 11, 0.15);
       --rose: #f43f5e;
-      --rose-glow: rgba(244, 63, 94, 0.22);
+      --rose-soft: rgba(244, 63, 94, 0.15);
       --indigo: #6366f1;
+      --indigo-soft: rgba(99, 102, 241, 0.16);
     }
 
     * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
 
-    /* Architectural dot-grid + ambient mesh glow */
     body::before {
       content: "";
       position: fixed;
       inset: 0;
       background-image:
-        radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
-        radial-gradient(700px circle at 85% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
-        radial-gradient(600px circle at 15% 110%, rgba(99, 102, 241, 0.10), transparent 60%);
-      background-size: 26px 26px, 100% 100%, 100% 100%;
+        radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        radial-gradient(760px circle at 88% -8%, rgba(16, 185, 129, 0.12), transparent 60%),
+        radial-gradient(640px circle at 12% 108%, rgba(99, 102, 241, 0.09), transparent 60%);
+      background-size: 28px 28px, 100% 100%, 100% 100%;
       pointer-events: none;
       z-index: 0;
     }
@@ -47,16 +47,16 @@
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: 248px 1fr;
+      grid-template-columns: 252px 1fr;
       min-height: 100vh;
     }
 
-    /* Left Command Rail */
+    /* Sidebar Navigation */
     .sidebar {
-      background: rgba(11, 13, 17, 0.92);
-      backdrop-filter: blur(16px);
+      background: rgba(11, 13, 18, 0.94);
+      backdrop-filter: blur(18px);
       border-right: 1px solid var(--border);
-      padding: 24px 16px;
+      padding: 22px 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -69,250 +69,234 @@
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 4px 8px 20px;
+      padding: 2px 8px 18px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
     .brand-mark {
-      width: 34px; height: 34px; border-radius: 10px;
+      width: 36px; height: 36px; border-radius: 10px;
       background: linear-gradient(135deg, #34d399, #059669);
-      box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.35);
       display: grid; place-items: center;
-      color: #032217; font-weight: 800; font-size: 0.9rem; letter-spacing: -0.03em;
+      color: #032217; font-weight: 800; font-size: 0.92rem; letter-spacing: -0.03em; flex-shrink: 0;
     }
-    .brand-name { font-size: 0.98rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-name { font-size: 0.96rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
     .brand-tag { font-size: 0.72rem; color: var(--muted); }
+    .ver-pill {
+      font-size: 0.62rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 2px 6px; border-radius: 999px;
+      background: var(--emerald-soft); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28);
+    }
 
     .nav-label {
-      font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
-      color: var(--dim); padding: 10px 10px 6px;
+      font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--dim); padding: 12px 10px 6px;
     }
     .nav-item {
-      display: flex; align-items: center; gap: 10px;
-      padding: 9px 11px; border-radius: 9px;
-      color: var(--muted); font-size: 0.86rem; font-weight: 500;
-      cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent;
-      margin-bottom: 3px; text-decoration: none;
+      width: 100%;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 11px; border-radius: 10px;
+      background: transparent; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; cursor: pointer;
+      border: 1px solid transparent; margin-bottom: 3px; text-align: left;
+      transition: all 0.15s ease;
     }
-    .nav-item:hover { color: var(--text); background: rgba(255,255,255,0.035); }
+    .nav-left { display: flex; align-items: center; gap: 10px; }
+    .nav-item:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
     .nav-item.active {
-      color: var(--text);
-      background: linear-gradient(90deg, rgba(16,185,129,0.14), rgba(16,185,129,0.03));
-      border-color: rgba(16,185,129,0.25);
+      color: #ffffff;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.04));
+      border-color: rgba(16, 185, 129, 0.28);
+      font-weight: 600;
     }
-    .nav-icon { width: 16px; height: 16px; opacity: 0.85; flex-shrink: 0; }
+    .nav-icon { width: 16px; height: 16px; opacity: 0.88; flex-shrink: 0; }
+    .nav-badge {
+      font-size: 0.68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07); color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .nav-item.active .nav-badge { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
 
     .ws-box {
-      margin-top: 14px; padding: 12px; border-radius: 11px;
-      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+      margin-top: 14px; padding: 12px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.025); border: 1px solid var(--border);
     }
-    .ws-box label { display: block; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .ws-box label {
+      display: block; font-size: 0.68rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px; font-weight: 600;
+    }
     .ws-select {
       width: 100%; background: var(--bg); color: var(--text);
       border: 1px solid var(--border-strong); border-radius: 8px;
-      padding: 7px 9px; font-size: 0.84rem; outline: none; cursor: pointer;
+      padding: 8px 10px; font-size: 0.83rem; outline: none; cursor: pointer;
     }
     .ws-select:focus { border-color: var(--emerald); }
 
-    .rail-footer {
-      border-top: 1px solid var(--border); padding-top: 14px;
-      display: flex; flex-direction: column; gap: 10px;
-    }
+    .rail-footer { border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 9px; }
     .live-pill {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 10px; border-radius: 9px;
-      background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22);
-      font-size: 0.78rem; color: #a7f3d0;
+      padding: 9px 11px; border-radius: 10px;
+      background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.24);
+      font-size: 0.77rem; color: #a7f3d0; font-weight: 500;
     }
+    .live-pill.paused { background: var(--rose-soft); border-color: rgba(244, 63, 94, 0.35); color: #fecdd3; }
     .pulse-dot {
       width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
-      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-      animation: pulse 2s infinite;
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); animation: pulse 2s infinite;
     }
+    .live-pill.paused .pulse-dot { background: var(--rose); animation: none; }
     @keyframes pulse {
       0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
       70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
       100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
-    .live-pill.paused {
-      background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.35); color: #fecdd3;
-    }
-    .live-pill.paused .pulse-dot { background: var(--rose); animation: none; }
 
     /* Main Workspace */
-    .main { padding: 28px 34px 48px; max-width: 1220px; width: 100%; margin: 0 auto; }
+    .main { padding: 26px 34px 48px; max-width: 1200px; width: 100%; margin: 0 auto; }
 
     .topbar {
-      display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 14px; margin-bottom: 26px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      flex-wrap: wrap; gap: 14px; margin-bottom: 24px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border);
     }
-    .page-title { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.03em; margin: 0; }
-    .page-sub { font-size: 0.86rem; color: var(--muted); margin-top: 3px; }
+    .page-kicker {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--emerald); margin-bottom: 4px;
+    }
+    .page-title { font-size: 1.6rem; font-weight: 750; letter-spacing: -0.03em; margin: 0; }
+    .page-sub { font-size: 0.86rem; color: var(--muted); margin-top: 4px; }
 
-    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-    /* Segmented Currency Switch */
+    .toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
     .seg {
       display: inline-flex; background: var(--surface-solid);
       border: 1px solid var(--border); border-radius: 10px; padding: 3px;
     }
     .seg button {
       background: transparent; border: none; color: var(--muted);
-      padding: 6px 12px; border-radius: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-      transition: all 0.15s ease;
+      padding: 6px 11px; border-radius: 7px; font-size: 0.79rem; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease;
     }
-    .seg button.active { background: rgba(255,255,255,0.1); color: var(--text); }
+    .seg button.active { background: rgba(255, 255, 255, 0.11); color: #ffffff; }
 
     .btn {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 8px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 8px 14px; border-radius: 10px; font-size: 0.83rem; font-weight: 600;
       cursor: pointer; border: 1px solid var(--border); background: var(--surface-solid); color: var(--text);
-      transition: all 0.18s ease;
+      transition: all 0.16s ease;
     }
-    .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn:hover { border-color: var(--border-strong); background: var(--surface-elevated); transform: translateY(-1px); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
     .btn-emerald {
       background: linear-gradient(135deg, #10b981, #059669);
-      color: #032217; border: none; box-shadow: 0 6px 20px -6px rgba(16, 185, 129, 0.55);
+      color: #032217; border: none; box-shadow: 0 6px 18px -6px rgba(16, 185, 129, 0.55);
     }
+    .btn-emerald:hover { background: linear-gradient(135deg, #34d399, #10b981); }
+    .btn-amber {
+      background: var(--amber-soft); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .btn-amber:hover { background: rgba(245, 158, 11, 0.24); }
     .btn-danger {
       background: linear-gradient(135deg, #f43f5e, #e11d48);
-      color: #fff; border: none; box-shadow: 0 6px 20px -6px rgba(244, 63, 94, 0.55);
+      color: #ffffff; border: none; box-shadow: 0 6px 18px -6px rgba(244, 63, 94, 0.5);
     }
-    .btn-amber {
-      background: rgba(245, 158, 11, 0.14);
-      color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35);
+    .btn-danger:hover { background: linear-gradient(135deg, #fb7185, #f43f5e); }
+
+    .admin-pill-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 12px; border-radius: 10px; font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; border: 1px solid rgba(99, 102, 241, 0.35);
+      background: var(--indigo-soft); color: #c7d2fe; transition: all 0.15s ease;
     }
-    .btn-amber:hover { background: rgba(245, 158, 11, 0.24); border-color: rgba(245, 158, 11, 0.55); }
-    .ver-pill {
-      display: inline-block; margin-top: 4px; font-size: 0.65rem; font-weight: 700;
-      letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
-      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28);
-    }
+    .admin-pill-btn:hover { background: rgba(99, 102, 241, 0.25); }
+    .admin-pill-btn.authed { border-color: rgba(16, 185, 129, 0.4); background: var(--emerald-soft); color: #6ee7b7; }
+
+    /* Active Override Banner */
     .override-banner {
       display: none; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 11px 16px; border-radius: 12px; margin-bottom: 16px;
-      background: rgba(245, 158, 11, 0.11); border: 1px solid rgba(245, 158, 11, 0.32);
-      color: #fde68a; font-size: 0.82rem;
+      padding: 12px 16px; border-radius: 12px; margin-bottom: 18px;
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.34);
+      color: #fde68a; font-size: 0.83rem;
     }
     .override-banner.show { display: flex; }
-    .audit-section { margin-top: 18px; }
-    .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .filter-select, .field-input {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
-      border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; outline: none;
-    }
-    .field-input { width: 100%; padding: 9px 11px; margin-bottom: 10px; }
-    .field-label { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-    .log-table-wrap { overflow-x: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; }
-    .log-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-    .log-table th {
-      text-align: left; padding: 10px 12px; font-size: 0.7rem; text-transform: uppercase;
-      letter-spacing: 0.06em; color: var(--muted); background: rgba(255,255,255,0.03);
-      border-bottom: 1px solid var(--border);
-    }
-    .log-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    .log-table tr:last-child td { border-bottom: none; }
-    .tag-pill {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
-      margin-right: 4px; background: rgba(245, 158, 11, 0.15); color: #fcd34d;
-    }
-    .act-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
-    .act-badge.redacted { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
-    .act-badge.blocked { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
-    .act-badge.override { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
-    .act-badge.clean { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
 
-    /* Glass Cards */
+    /* Page Switching (Dedicated Pages) */
+    .page-view { display: none; animation: fadeIn 0.18s ease; }
+    .page-view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Cards */
     .card {
       background: var(--surface);
       backdrop-filter: blur(14px);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 20px;
+      padding: 22px;
       position: relative;
       overflow: hidden;
-      transition: border-color 0.2s ease, transform 0.2s ease;
     }
     .card::after {
-      content: "";
-      position: absolute; top: 0; left: 0; right: 0; height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.16), transparent);
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
       pointer-events: none;
     }
-    .card:hover { border-color: var(--border-strong); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+    .card-title { font-size: 1rem; font-weight: 680; letter-spacing: -0.015em; }
+    .card-hint { font-size: 0.82rem; color: var(--muted); margin-bottom: 14px; line-height: 1.5; }
 
-    /* Hero Metrics + Budget Ring */
-    .metrics-layout {
-      display: grid;
-      grid-template-columns: 1.35fr 1fr 1fr 1fr;
-      gap: 14px;
-      margin-bottom: 18px;
-    }
+    /* Grids */
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+
     .budget-card {
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(18, 20, 26, 0.88));
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.11), rgba(17, 20, 27, 0.92));
     }
-    .ring-wrap { position: relative; width: 78px; height: 78px; flex-shrink: 0; }
-    .ring-wrap svg { transform: rotate(-90deg); width: 78px; height: 78px; }
-    .ring-pct {
-      position: absolute; inset: 0; display: grid; place-items: center;
-      font-size: 0.82rem; font-weight: 700; color: var(--text);
-    }
-    .kpi-eyebrow {
-      font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: 0.06em; color: var(--muted); display: flex; align-items: center; gap: 6px;
-    }
-    .kpi-num {
-      font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 8px 0 4px;
-      font-variant-numeric: tabular-nums;
-    }
-    .kpi-meta { font-size: 0.78rem; color: var(--muted); }
+    .ring-wrap { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
+    .ring-wrap svg { transform: rotate(-90deg); width: 74px; height: 74px; }
+    .ring-pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; }
 
-    /* Interactive Split Grid */
-    .split-grid {
-      display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 16px;
-      margin-bottom: 18px;
-    }
-    .card-header {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;
-    }
-    .card-title { font-size: 0.98rem; font-weight: 650; letter-spacing: -0.01em; }
-    .card-hint { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; line-height: 1.45; }
+    .kpi-eyebrow { font-size: 0.71rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-num { font-size: 1.68rem; font-weight: 750; letter-spacing: -0.03em; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+    .kpi-meta { font-size: 0.77rem; color: var(--muted); }
 
-    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    /* Quick Action Cards on Overview */
+    .quick-card {
+      background: rgba(255, 255, 255, 0.025); border: 1px solid var(--border);
+      border-radius: 13px; padding: 16px; cursor: pointer;
+      transition: all 0.16s ease; display: flex; flex-direction: column; gap: 6px;
+    }
+    .quick-card:hover { border-color: rgba(16, 185, 129, 0.42); background: rgba(16, 185, 129, 0.06); transform: translateY(-1px); }
+    .quick-title { font-size: 0.9rem; font-weight: 650; color: #ffffff; }
+    .quick-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+
+    /* Simulator */
+    .chip-row { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
     .chip {
-      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--muted);
-      padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 500; cursor: pointer;
-      transition: all 0.15s ease;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); color: var(--muted);
+      padding: 6px 11px; border-radius: 999px; font-size: 0.77rem; font-weight: 500;
+      cursor: pointer; transition: all 0.15s ease;
     }
-    .chip:hover { color: var(--text); border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.08); }
+    .chip:hover { color: #ffffff; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.09); }
 
-    textarea {
-      width: 100%; min-height: 76px; resize: vertical;
-      background: rgba(7, 8, 10, 0.85); color: var(--text);
-      border: 1px solid var(--border); border-radius: 11px;
-      padding: 12px 14px; font-size: 0.86rem; line-height: 1.5; outline: none; margin-bottom: 10px;
+    textarea, .field-input, .filter-select {
+      background: rgba(7, 8, 11, 0.88); color: var(--text);
+      border: 1px solid var(--border-strong); border-radius: 10px;
+      font-size: 0.85rem; outline: none;
     }
-    textarea:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+    textarea { width: 100%; min-height: 135px; resize: vertical; padding: 13px 14px; line-height: 1.55; margin-bottom: 12px; }
+    textarea:focus, .field-input:focus, .filter-select:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12); }
+    .field-input { width: 100%; padding: 9px 12px; margin-bottom: 12px; }
+    .filter-select { padding: 7px 11px; font-size: 0.8rem; }
+    .field-label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
 
     .rich-output {
-      background: rgba(7, 8, 10, 0.78);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 15px 17px;
-      margin-top: 12px;
-      min-height: 136px;
-      max-height: 300px;
-      overflow-y: auto;
-      font-size: 0.86rem;
-      line-height: 1.62;
-      color: #e4e4ea;
+      background: rgba(7, 8, 11, 0.82); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; min-height: 190px; max-height: 440px; overflow-y: auto;
+      font-size: 0.87rem; line-height: 1.65; color: #e4e6ed;
     }
-    .rich-output.placeholder { color: var(--dim); display: flex; align-items: center; }
-    .rich-output h3 { margin: 0 0 10px; font-size: 0.94rem; color: #34d399; font-weight: 650; }
+    .rich-output.placeholder { color: var(--dim); display: flex; align-items: center; justify-content: center; text-align: center; }
+    .rich-output h3 { margin: 0 0 10px; font-size: 0.96rem; color: #34d399; font-weight: 650; }
     .rich-output h4 { margin: 12px 0 6px; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
     .rich-output p { margin: 0 0 8px; }
     .rich-output ul { margin: 4px 0 10px; padding-left: 18px; }
@@ -320,104 +304,138 @@
     .rich-output strong { color: #ffffff; font-weight: 600; }
 
     .result-footer {
-      margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem;
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem;
     }
     .shield-ok { color: var(--emerald); font-weight: 600; }
     .shield-warn { color: var(--amber); font-weight: 600; }
 
-    /* Bottom Row: Active Protections + Live Activity Stream */
-    .bottom-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
-
-    .rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    /* Protection Rules & Mode Selector Cards */
+    .mode-card {
+      background: rgba(255, 255, 255, 0.025); border: 1px solid var(--border);
+      border-radius: 13px; padding: 16px; cursor: pointer; transition: all 0.16s ease;
+    }
+    .mode-card:hover { border-color: var(--border-strong); }
+    .mode-card.active { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); }
     .rule-tile {
-      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
-      border-radius: 12px; padding: 13px 14px;
-      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+      background: rgba(255, 255, 255, 0.025); border: 1px solid var(--border);
+      border-radius: 13px; padding: 16px; display: flex; flex-direction: column; gap: 8px;
     }
-    .rule-top { display: flex; justify-content: space-between; align-items: center; }
-    .rule-title { font-size: 0.85rem; font-weight: 600; }
-    .rule-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .rule-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .rule-title { font-size: 0.88rem; font-weight: 650; }
+    .rule-desc { font-size: 0.79rem; color: var(--muted); line-height: 1.48; }
     .status-chip {
-      font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
-      padding: 2px 8px; border-radius: 999px;
-      background: var(--emerald-glow); color: #34d399;
+      font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 2px 8px; border-radius: 999px; background: var(--emerald-soft); color: #34d399;
     }
 
-    .activity-list { display: flex; flex-direction: column; gap: 8px; max-height: 210px; overflow-y: auto; }
+    /* Activity & Compliance Table */
+    .activity-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
     .act-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 9px 12px; border-radius: 10px;
-      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
-      font-size: 0.8rem;
+      padding: 10px 12px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025); border: 1px solid var(--border); font-size: 0.81rem;
     }
     .act-left { display: flex; align-items: center; gap: 9px; }
     .act-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
     .act-time { color: var(--dim); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
 
-    /* SDK Modal */
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.68); backdrop-filter: blur(6px);
-      display: none; place-items: center; z-index: 50; padding: 20px;
+    .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .log-table-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; }
+    .log-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
+    .log-table th {
+      text-align: left; padding: 11px 13px; font-size: 0.69rem; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border);
     }
-    .modal-bg.open { display: grid; }
-    .modal {
-      background: #101218; border: 1px solid var(--border-strong); border-radius: 16px;
-      max-width: 560px; width: 100%; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    .log-table td { padding: 11px 13px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .log-table tr:last-child td { border-bottom: none; }
+    .tag-pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+      margin: 1px 4px 1px 0; background: var(--amber-soft); color: #fcd34d;
     }
+    .act-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.69rem; font-weight: 700; text-transform: uppercase; }
+    .act-badge.redacted { background: var(--amber-soft); color: #fcd34d; }
+    .act-badge.blocked { background: var(--rose-soft); color: #fda4af; }
+    .act-badge.override { background: var(--indigo-soft); color: #a5b4fc; }
+    .act-badge.clean { background: var(--emerald-soft); color: #6ee7b7; }
+
     .code-block {
-      background: #07080a; border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.8rem; color: #a7f3d0; overflow-x: auto; line-height: 1.55; margin: 12px 0;
+      background: #06070a; border: 1px solid var(--border); border-radius: 11px;
+      padding: 15px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.8rem; color: #a7f3d0; overflow-x: auto; line-height: 1.58; margin: 0 0 12px;
     }
 
-    @media (max-width: 980px) {
+    @media (max-width: 1040px) {
       .app-shell { grid-template-columns: 1fr; }
       .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
-      .metrics-layout { grid-template-columns: 1fr 1fr; }
-      .split-grid, .bottom-grid { grid-template-columns: 1fr; }
+      .grid-4 { grid-template-columns: 1fr 1fr; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
     }
     @media (max-width: 600px) {
-      .metrics-layout, .rules-grid { grid-template-columns: 1fr; }
-      .main { padding: 20px 16px; }
+      .grid-4 { grid-template-columns: 1fr; }
+      .main { padding: 18px 16px 36px; }
     }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Left Command Sidebar -->
+    <!-- Left Sidebar Navigation -->
     <aside class="sidebar">
       <div>
         <div class="brand">
           <div class="brand-mark">DI</div>
           <div>
             <div class="brand-name">DHM Intelligence</div>
-            <div class="brand-tag">AI Control Plane</div>
-            <span class="ver-pill">v0.4.0 Enterprise</span>
+            <div class="brand-sub">
+              <span class="brand-tag">Control Plane</span>
+              <span class="ver-pill">v0.4.0</span>
+            </div>
           </div>
         </div>
 
-        <div class="nav-label">Command</div>
-        <a class="nav-item active" href="#overview" onclick="setActiveNav(this)">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-          Overview
-        </a>
-        <a class="nav-item" href="#simulator" onclick="setActiveNav(this)">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Policy Simulator
-        </a>
-        <a class="nav-item" href="#audit" onclick="setActiveNav(this)">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-          Waste Audit
-        </a>
-        <a class="nav-item" href="#protections" onclick="setActiveNav(this)">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Protection Rules
-        </a>
-        <a class="nav-item" href="#compliance" onclick="setActiveNav(this)">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          Compliance Logs
-        </a>
+        <div class="nav-label">Workspace</div>
+        <button class="nav-item active" data-page="overview" onclick="navigateTo('overview')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Overview
+          </span>
+        </button>
+        <button class="nav-item" data-page="simulator" onclick="navigateTo('simulator')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Policy Simulator
+          </span>
+        </button>
+        <button class="nav-item" data-page="audit" onclick="navigateTo('audit')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            Waste Audit
+          </span>
+        </button>
+
+        <div class="nav-label">Governance</div>
+        <button class="nav-item" data-page="protections" onclick="navigateTo('protections')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Protection Rules
+          </span>
+          <span class="nav-badge">6</span>
+        </button>
+        <button class="nav-item" data-page="compliance" onclick="navigateTo('compliance')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Compliance Logs
+          </span>
+          <span class="nav-badge" id="navLogCount">0</span>
+        </button>
+        <button class="nav-item" data-page="admin" onclick="navigateTo('admin')">
+          <span class="nav-left">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Admin Access
+          </span>
+          <span class="nav-badge" id="navAdminBadge">Demo</span>
+        </button>
 
         <div class="ws-box">
           <label for="wsSelect">Active Workspace</label>
@@ -430,12 +448,6 @@
       </div>
 
       <div class="rail-footer">
-        <button class="btn" style="width:100%;justify-content:center" onclick="openAdminModal()" id="adminAuthBtn">
-          Admin Token
-        </button>
-        <button class="btn" style="width:100%;justify-content:center" onclick="openSdkModal()">
-          &lt;/&gt; Connect 1-Line SDK
-        </button>
         <div id="healthPill" class="live-pill">
           <span id="healthText">Gateway Protected</span>
           <span class="pulse-dot"></span>
@@ -443,12 +455,14 @@
       </div>
     </aside>
 
-    <!-- Main Content -->
-    <main class="main" id="overview">
-      <div class="topbar">
+    <!-- Main Workspace Container -->
+    <main class="main">
+      <!-- Dynamic Page Header + Global Controls -->
+      <header class="topbar">
         <div>
-          <h1 class="page-title" id="wsHeading">Main Workspace</h1>
-          <div class="page-sub">Real-time spend governance, loop circuit-breaking, and data privacy enforcement.</div>
+          <div class="page-kicker" id="pageKicker">Main Workspace</div>
+          <h1 class="page-title" id="pageTitle">Overview</h1>
+          <div class="page-sub" id="pageSub">Real-time spend governance, loop circuit-breaking, and data privacy enforcement.</div>
         </div>
         <div class="toolbar">
           <div class="seg" role="group" aria-label="Enforcement Mode" title="Live protection mode (no restart needed)">
@@ -460,11 +474,12 @@
             <button id="curInr" class="active" onclick="setCurrency('INR')">₹ INR</button>
             <button id="curUsd" onclick="setCurrency('USD')">$ USD</button>
           </div>
-          <button class="btn btn-amber" onclick="openOverrideModal()">Manager Override</button>
-          <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
+          <button id="topAdminBtn" class="admin-pill-btn" onclick="navigateTo('admin')">
+            Admin Access
+          </button>
           <button class="btn" onclick="loadDashboard()">Refresh</button>
         </div>
-      </div>
+      </header>
 
       <!-- Active Manager Override Banner -->
       <div id="overrideBanner" class="override-banner">
@@ -472,241 +487,341 @@
         <span class="act-badge override">Logged &amp; Expiring</span>
       </div>
 
-      <!-- Hero KPIs + Animated Budget Utilization Ring -->
-      <section class="metrics-layout">
-        <div class="card budget-card">
-          <div>
-            <div class="kpi-eyebrow">Daily Spend</div>
-            <div class="kpi-num" id="dailyMain">₹0.00</div>
-            <div class="kpi-meta" id="dailySub">$0.0000 today · ₹0.00 month</div>
+      <!-- PAGE 1: OVERVIEW -->
+      <section class="page-view active" id="page-overview">
+        <div class="grid-4">
+          <div class="card budget-card">
+            <div>
+              <div class="kpi-eyebrow">Daily Spend</div>
+              <div class="kpi-num" id="dailyMain">₹0.00</div>
+              <div class="kpi-meta" id="dailySub">$0.0000 today · ₹0.00 month</div>
+            </div>
+            <div class="ring-wrap" title="Daily Budget Utilization">
+              <svg viewBox="0 0 80 80">
+                <circle cx="40" cy="40" r="32" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="7" />
+                <circle id="budgetRing" cx="40" cy="40" r="32" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" style="transition: stroke-dashoffset 0.6s ease, stroke 0.3s ease;" />
+              </svg>
+              <div class="ring-pct" id="ringPct">0%</div>
+            </div>
           </div>
-          <div class="ring-wrap" title="Daily Budget Utilization">
-            <svg viewBox="0 0 80 80">
-              <circle cx="40" cy="40" r="32" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="7" />
-              <circle id="budgetRing" cx="40" cy="40" r="32" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" style="transition: stroke-dashoffset 0.6s ease, stroke 0.3s ease;" />
-            </svg>
-            <div class="ring-pct" id="ringPct">0%</div>
+
+          <div class="card">
+            <div class="kpi-eyebrow">Savings &amp; Waste Found</div>
+            <div class="kpi-num" id="savedMain" style="color:var(--emerald)">₹0.00</div>
+            <div class="kpi-meta" id="savedSub">Cache ₹0.00 · Extra Spend ₹0.00</div>
+          </div>
+
+          <div class="card">
+            <div class="kpi-eyebrow">Loops Blocked</div>
+            <div class="kpi-num" id="loopsBlocked" style="color:var(--rose)">0</div>
+            <div class="kpi-meta" id="autoDowngrades">₹0.00 loop spend prevented</div>
+          </div>
+
+          <div class="card">
+            <div class="kpi-eyebrow">Sensitive Data Shielded</div>
+            <div class="kpi-num" id="piiCaught" style="color:var(--amber)">0</div>
+            <div class="kpi-meta" id="totalReqs">0 requests monitored</div>
           </div>
         </div>
 
-        <div class="card">
-          <div class="kpi-eyebrow">Savings & Waste Found</div>
-          <div class="kpi-num" id="savedMain" style="color:var(--emerald)">₹0.00</div>
-          <div class="kpi-meta" id="savedSub">Cache ₹0.00 · Extra Spend ₹0.00</div>
+        <div class="grid-3">
+          <div class="quick-card" onclick="navigateTo('simulator')">
+            <div class="quick-title">Test Policy Simulator &rarr;</div>
+            <div class="quick-desc">Run live PAN, phone, sk-proj key, or safe order ID prompts and verify redaction in real time.</div>
+          </div>
+          <div class="quick-card" onclick="navigateTo('audit')">
+            <div class="quick-title">Generate Executive Waste Audit &rarr;</div>
+            <div class="quick-desc">Compile cache savings, avoidable spend, and 30-day projected ROI for management review.</div>
+          </div>
+          <div class="quick-card" onclick="navigateTo('compliance')">
+            <div class="quick-title">Inspect &amp; Export Compliance Logs &rarr;</div>
+            <div class="quick-desc">Filter metadata-only privacy events and download CSV reports with zero raw PII stored.</div>
+          </div>
         </div>
 
-        <div class="card">
-          <div class="kpi-eyebrow">Loops Blocked</div>
-          <div class="kpi-num" id="loopsBlocked" style="color:var(--rose)">0</div>
-          <div class="kpi-meta" id="autoDowngrades">₹0.00 loop spend prevented</div>
-        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Live Event Feed</div>
+              <span class="kpi-meta">Real-time session telemetry</span>
+            </div>
+            <div class="activity-list" id="activityFeed">
+              <div class="act-row">
+                <div class="act-left"><span class="act-dot" style="background:var(--emerald)"></span><span>Control Plane v0.4.0 initialized &amp; monitoring traffic</span></div>
+                <span class="act-time">Now</span>
+              </div>
+            </div>
+          </div>
 
-        <div class="card">
-          <div class="kpi-eyebrow">Sensitive Data Shielded</div>
-          <div class="kpi-num" id="piiCaught" style="color:var(--amber)">0</div>
-          <div class="kpi-meta" id="totalReqs">0 requests monitored</div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Workspace Controls</div>
+              <span class="status-chip" id="ovModeChip">Enforce</span>
+            </div>
+            <div class="card-hint">Quick emergency actions for the currently selected workspace. Full governance settings live in Admin Access.</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
+              <button class="btn btn-amber" onclick="navigateTo('admin')">Manager Override</button>
+              <button class="btn" onclick="navigateTo('protections')">View 6 Protection Rules</button>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- Simulator & Executive Waste Audit -->
-      <section class="split-grid">
-        <div class="card" id="simulator">
-          <div class="card-header">
-            <div class="card-title">Live Policy Simulator</div>
-            <span class="status-chip">Real-Time</span>
+      <!-- PAGE 2: POLICY SIMULATOR -->
+      <section class="page-view" id="page-simulator">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Prompt &amp; Payload Tester</div>
+              <span class="status-chip">Real-Time</span>
+            </div>
+            <div class="card-hint">Test how the gateway handles normal queries, India DPDP PII, modern <code>sk-proj-</code> keys, and benign 12-digit order numbers.</div>
+            <div class="chip-row">
+              <button class="chip" onclick="setPreset('normal')">Standard Prompt</button>
+              <button class="chip" onclick="setPreset('pii')">PAN &amp; Phone Leak</button>
+              <button class="chip" onclick="setPreset('secret')">sk-proj Key Leak</button>
+              <button class="chip" onclick="setPreset('order')">Safe 12-Digit Order ID</button>
+            </div>
+            <textarea id="promptInput">Explain how spend control protects AI teams in one sentence.</textarea>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button id="sendBtn" class="btn btn-emerald" onclick="sendTestPrompt()">Run Policy Test</button>
+              <button class="btn" onclick="navigateTo('compliance')">View Compliance Logs</button>
+            </div>
           </div>
-          <div class="card-hint">Send a sample prompt to see instant caching, secret masking, and kill-switch enforcement.</div>
-          <div class="chip-row">
-            <button class="chip" onclick="setPreset('normal')">Standard Prompt</button>
-            <button class="chip" onclick="setPreset('pii')">PAN &amp; Phone Leak</button>
-            <button class="chip" onclick="setPreset('secret')">sk-proj Key Leak</button>
-            <button class="chip" onclick="setPreset('order')">Safe 12-Digit Order ID</button>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Live Gateway Verdict</div>
+              <span class="kpi-meta" id="simMeta">Awaiting test</span>
+            </div>
+            <div class="card-hint">Displays the sanitized response, privacy shield detections, or policy block status returned by the proxy.</div>
+            <div id="playOutput" class="rich-output placeholder">Click "Run Policy Test" on the left to preview live protection, caching, and redaction.</div>
           </div>
-          <textarea id="promptInput">Explain how spend control protects AI teams in one sentence.</textarea>
-          <button id="sendBtn" class="btn btn-emerald" onclick="sendTestPrompt()">Run Policy Test</button>
-          <div id="playOutput" class="rich-output placeholder">Click "Run Policy Test" to preview live protection and caching.</div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: WASTE AUDIT -->
+      <section class="page-view" id="page-audit">
+        <div class="grid-4">
+          <div class="card">
+            <div class="kpi-eyebrow">Cache Savings</div>
+            <div class="kpi-num" id="waCache" style="color:var(--emerald)">₹0.00</div>
+            <div class="kpi-meta" id="waCacheHits">0 instant cache hits</div>
+          </div>
+          <div class="card">
+            <div class="kpi-eyebrow">Avoidable Extra Spend</div>
+            <div class="kpi-num" id="waExtra" style="color:var(--amber)">₹0.00</div>
+            <div class="kpi-meta">Over-provisioned prompts</div>
+          </div>
+          <div class="card">
+            <div class="kpi-eyebrow">Loop Spend Prevented</div>
+            <div class="kpi-num" id="waLoop" style="color:var(--rose)">₹0.00</div>
+            <div class="kpi-meta">Circuit-breaker blocks</div>
+          </div>
+          <div class="card">
+            <div class="kpi-eyebrow">Total Identified Savings</div>
+            <div class="kpi-num" id="waTotal" style="color:#ffffff">₹0.00</div>
+            <div class="kpi-meta">Live workspace total</div>
+          </div>
         </div>
 
-        <div class="card" id="audit">
+        <div class="card">
           <div class="card-header">
-            <div class="card-title">Executive Waste Audit</div>
+            <div>
+              <div class="card-title">Executive Waste Audit Report</div>
+              <div class="card-hint" style="margin:4px 0 0;">Generates a leadership-ready summary of live spend, cache efficiency, security events, and 30-day savings recommendations.</div>
+            </div>
             <div style="display:flex;gap:8px;">
-              <button id="copyAuditBtn" class="btn" style="padding:6px 10px;font-size:0.78rem;display:none" onclick="copyAudit()">Copy</button>
+              <button id="copyAuditBtn" class="btn" style="display:none" onclick="copyAudit()">Copy Report</button>
               <button id="agentBtn" class="btn btn-emerald" onclick="runFinOpsAgent()">Generate Audit</button>
             </div>
           </div>
-          <div class="card-hint">Produces an executive summary of live spend, cache efficiency, security events, and 30-day savings.</div>
-          <div id="agentOutput" class="rich-output placeholder">Click "Generate Audit" to compute your workspace savings report.</div>
+          <div id="agentOutput" class="rich-output placeholder" style="min-height:240px;">Click "Generate Audit" to compile your workspace FinOps &amp; ROI report.</div>
         </div>
       </section>
 
-      <!-- Protection Rules & Live Telemetry Feed -->
-      <section class="bottom-grid" id="protections">
+      <!-- PAGE 4: PROTECTION RULES -->
+      <section class="page-view" id="page-protections">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div class="card-title">Live Enforcement Mode</div>
+            <span class="kpi-meta">Switches immediately with zero server restart</span>
+          </div>
+          <div class="grid-3" style="margin-bottom:0;">
+            <div class="mode-card" id="modeCardMonitor" onclick="setMode('monitor')">
+              <div class="rule-top"><span class="rule-title">Monitor (Safe Audit)</span><span class="act-badge clean">Log Only</span></div>
+              <div class="rule-desc" style="margin-top:6px;">Ideal for 7-Day Waste Audits. Records spend, PII leaks, and waste without modifying or blocking any team request.</div>
+            </div>
+            <div class="mode-card" id="modeCardRedact" onclick="setMode('redact')">
+              <div class="rule-top"><span class="rule-title">Redact (Privacy Shield)</span><span class="act-badge redacted">Mask PII</span></div>
+              <div class="rule-desc" style="margin-top:6px;">Automatically masks PAN, Aadhaar, phones, emails, API keys, and custom keywords before prompts leave your server.</div>
+            </div>
+            <div class="mode-card active" id="modeCardEnforce" onclick="setMode('enforce')">
+              <div class="rule-top"><span class="rule-title">Enforce (Full Guard)</span><span class="status-chip">Full Protection</span></div>
+              <div class="rule-desc" style="margin-top:6px;">Activates PII masking/blocking, atomic budget &amp; token caps, 80% auto-downgrade, and runaway loop circuit breakers.</div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Active Protection Layers</div>
-            <span class="kpi-meta">Zero data leaves your cloud</span>
+            <div class="card-title">Active Protection Layers (v0.4.0)</div>
+            <span class="kpi-meta">Zero raw data leaves your infrastructure</span>
           </div>
-          <div class="rules-grid">
+          <div class="grid-3" style="margin-bottom:0;">
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Spend &amp; Token Governor</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Atomic pre-call budget reservation, token caps, and 80% auto-downgrade.</div>
+              <div class="rule-desc">Atomic pre-call budget reservation prevents parallel overshoot, enforces token caps, and auto-downgrades at 80%.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Agent Circuit Breaker</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Stops high-velocity and repeating agent loops before bills spike.</div>
+              <div class="rule-desc">Stops high-velocity and repeating autonomous agent loops before runaway API bills happen.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Recursive DPDP &amp; Secret Shield</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Scans text, lists, and tool calls for sk-proj-, PAN, Aadhaar, phones &amp; custom keywords.</div>
+              <div class="rule-desc">Scans strings, lists, and tool calls for sk-proj-, AIza, ghp_, PAN, tightened Aadhaar/phone, and custom keywords.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Streaming Fallback &amp; Fail-Safe</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Validates SSE streams before headers and supports fail-closed security mode.</div>
+              <div class="rule-desc">Validates SSE upstream status before headers for clean failover and supports fail-closed security mode.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Smart Response Cache</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Serves identical queries instantly at zero token cost.</div>
+              <div class="rule-desc">Serves identical queries instantaneously at zero token cost while tracking exact savings.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Key Auth &amp; Rate Guard</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Server-derived team workspaces, per-key rate limits, and max payload caps.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Live Event Feed</div>
-            <span class="kpi-meta" id="feedCount">Session events</span>
-          </div>
-          <div class="activity-list" id="activityFeed">
-            <div class="act-row">
-              <div class="act-left"><span class="act-dot" style="background:var(--emerald)"></span><span>Control Plane v0.4.0 initialized &amp; monitoring traffic</span></div>
-              <span class="act-time">Now</span>
+              <div class="rule-desc">Derives team workspaces server-side from API keys, enforces per-key rate limits, and caps oversized payloads.</div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Compliance Audit Logs & CSV Export -->
-      <section class="card audit-section" id="compliance">
-        <div class="card-header" style="flex-wrap:wrap;">
-          <div>
-            <div class="card-title">Compliance Audit Logs</div>
-            <div class="card-hint" style="margin:3px 0 0;">Metadata-only audit trail (who sent what data type, when, and action taken — zero raw PII stored).</div>
+      <!-- PAGE 5: COMPLIANCE LOGS -->
+      <section class="page-view" id="page-compliance">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Compliance Audit Trail</div>
+              <div class="card-hint" style="margin:4px 0 0;">Metadata-only governance log: who sent what data type, when, and what action was taken — zero raw PII text is ever stored.</div>
+            </div>
+            <div class="filter-bar">
+              <select id="logActionFilter" class="filter-select" onchange="loadComplianceLogs()">
+                <option value="">All Actions</option>
+                <option value="redacted">Redacted</option>
+                <option value="blocked">Blocked</option>
+                <option value="monitored">Monitored</option>
+                <option value="override_granted">Override Granted</option>
+                <option value="override_used">Override Used</option>
+              </select>
+              <select id="logTypeFilter" class="filter-select" onchange="loadComplianceLogs()">
+                <option value="">All Data Types</option>
+                <option value="indian_pan">Indian PAN</option>
+                <option value="indian_aadhaar">Indian Aadhaar</option>
+                <option value="indian_phone">Indian Phone</option>
+                <option value="openai_api_key">API Key</option>
+                <option value="email_address">Email</option>
+                <option value="custom_keyword">Custom Keyword</option>
+              </select>
+              <button class="btn" onclick="loadComplianceLogs()">Refresh</button>
+              <button class="btn btn-emerald" onclick="exportLogsCsv()">Export CSV</button>
+            </div>
           </div>
-          <div class="filter-bar">
-            <select id="logActionFilter" class="filter-select" onchange="loadComplianceLogs()">
-              <option value="">All Actions</option>
-              <option value="redacted">Redacted</option>
-              <option value="blocked">Blocked</option>
-              <option value="monitored">Monitored</option>
-              <option value="override_granted">Override Granted</option>
-              <option value="override_used">Override Used</option>
-            </select>
-            <select id="logTypeFilter" class="filter-select" onchange="loadComplianceLogs()">
-              <option value="">All Data Types</option>
-              <option value="indian_pan">Indian PAN</option>
-              <option value="indian_aadhaar">Indian Aadhaar</option>
-              <option value="indian_phone">Indian Phone</option>
-              <option value="openai_api_key">API Key</option>
-              <option value="email_address">Email</option>
-              <option value="custom_keyword">Custom Keyword</option>
-            </select>
-            <button class="btn" onclick="loadComplianceLogs()">Refresh</button>
-            <button class="btn btn-emerald" onclick="exportLogsCsv()">Export CSV</button>
+          <div class="log-table-wrap">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Workspace</th>
+                  <th>Actor</th>
+                  <th>Data Types</th>
+                  <th>Action</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody id="complianceTableBody">
+                <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">No compliance events yet — run a PAN or sk-proj key test in Policy Simulator to see live metadata logging.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
-        <div class="log-table-wrap">
-          <table class="log-table">
-            <thead>
-              <tr>
-                <th>Timestamp</th>
-                <th>Workspace</th>
-                <th>Actor</th>
-                <th>Data Types</th>
-                <th>Action</th>
-                <th>Detail</th>
-              </tr>
-            </thead>
-            <tbody id="complianceTableBody">
-              <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px;">No compliance events yet — run a PAN or API Key test above to see live metadata logging.</td></tr>
-            </tbody>
-          </table>
+      </section>
+
+      <!-- PAGE 6: ADMIN ACCESS & GOVERNANCE -->
+      <section class="page-view" id="page-admin">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Admin Authentication</div>
+              <span class="status-chip" id="adminStatusChip">Open Demo Mode</span>
+            </div>
+            <div class="card-hint">When <code>ADMIN_TOKEN</code> is set in your server <code>.env</code>, all <code>/admin/*</code> routes require authentication. Enter your token here to unlock admin controls for this browser session.</div>
+            <label class="field-label" for="adminTokenInput">Server Admin Token (<code>X-Admin-Token</code>)</label>
+            <input id="adminTokenInput" class="field-input" type="password" placeholder="Leave blank on open demo servers" />
+            <div style="display:flex;gap:9px;flex-wrap:wrap;">
+              <button class="btn btn-emerald" onclick="saveAdminToken()">Save Token &amp; Verify</button>
+              <button class="btn" onclick="clearAdminToken()">Clear Token</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Temporary Manager Override</div>
+              <span class="act-badge override">Logged &amp; Expiring</span>
+            </div>
+            <div class="card-hint">Temporarily lift budget caps for the active workspace during urgent client deliveries. Every override is recorded in Compliance Logs and expires automatically.</div>
+            <label class="field-label" for="ovrManager">Approving Manager ID / Email</label>
+            <input id="ovrManager" class="field-input" type="text" value="manager@company.com" />
+            <label class="field-label" for="ovrReason">Business Justification</label>
+            <input id="ovrReason" class="field-input" type="text" value="Urgent client delivery — approved budget exception" />
+            <label class="field-label" for="ovrTtl">Auto-Expire Duration</label>
+            <select id="ovrTtl" class="field-input">
+              <option value="15">15 minutes</option>
+              <option value="30" selected>30 minutes</option>
+              <option value="60">60 minutes</option>
+            </select>
+            <button class="btn btn-amber" style="width:100%;" onclick="submitOverride()">Activate Logged Override</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Emergency Kill Switch</div>
+              <span class="status-chip" id="adminKillChip">Active</span>
+            </div>
+            <div class="card-hint">Immediately blocks all AI traffic (HTTP 423) for the active workspace until manually resumed by an administrator.</div>
+            <button id="adminKillBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Activate Kill Switch</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">1-Line SDK Integration</div>
+              <button id="copySdkBtn" class="btn" style="padding:5px 10px;font-size:0.78rem;" onclick="copySdk()">Copy Snippet</button>
+            </div>
+            <div class="card-hint">Route any team app through your self-hosted gateway using a team API key or workspace header.</div>
+            <pre class="code-block" id="sdkCode"></pre>
+          </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- 1-Line SDK Connect Modal -->
-  <div id="sdkModal" class="modal-bg" onclick="if(event.target===this) closeSdkModal()">
-    <div class="modal">
-      <div class="card-header">
-        <div class="card-title">Connect Any App in 1 Line</div>
-        <button class="btn" style="padding:4px 10px" onclick="closeSdkModal()">Close</button>
-      </div>
-      <div class="card-hint">Point your existing SDK to your self-hosted Control Plane URL. Zero code rewrite required.</div>
-      <pre class="code-block" id="sdkCode">from openai import OpenAI
-
-client = OpenAI(
-    base_url="http://localhost:8000/v1",
-    api_key="managed-by-control-plane",
-    default_headers={
-        "X-Workspace-Id": "default",
-        "X-Agent-Session-Id": "session-01",
-    },
-)</pre>
-      <button id="copySdkBtn" class="btn btn-emerald" onclick="copySdk()">Copy Snippet</button>
-    </div>
-  </div>
-
-  <!-- Manager Override Modal -->
-  <div id="overrideModal" class="modal-bg" onclick="if(event.target===this) closeOverrideModal()">
-    <div class="modal">
-      <div class="card-header">
-        <div class="card-title">Grant Temporary Manager Override</div>
-        <button class="btn" style="padding:4px 10px" onclick="closeOverrideModal()">Close</button>
-      </div>
-      <div class="card-hint">Temporarily bypasses daily/monthly budget caps for urgent work. Every override is logged with manager ID, reason, and automatic expiration.</div>
-      <label class="field-label" for="ovrManager">Manager ID / Email</label>
-      <input id="ovrManager" class="field-input" type="text" value="manager@company.com" />
-      <label class="field-label" for="ovrReason">Business Reason</label>
-      <input id="ovrReason" class="field-input" type="text" value="Urgent client delivery — approved budget exception" />
-      <label class="field-label" for="ovrTtl">Auto-Expire After</label>
-      <select id="ovrTtl" class="field-input">
-        <option value="15">15 minutes</option>
-        <option value="30" selected>30 minutes</option>
-        <option value="60">60 minutes</option>
-      </select>
-      <button class="btn btn-amber" style="width:100%;justify-content:center;margin-top:4px;" onclick="submitOverride()">Activate Logged Override</button>
-    </div>
-  </div>
-
-  <!-- Admin Token Modal -->
-  <div id="adminModal" class="modal-bg" onclick="if(event.target===this) closeAdminModal()">
-    <div class="modal">
-      <div class="card-header">
-        <div class="card-title">Admin Authentication</div>
-        <button class="btn" style="padding:4px 10px" onclick="closeAdminModal()">Close</button>
-      </div>
-      <div class="card-hint">Required only if <code>ADMIN_TOKEN</code> is set in your server <code>.env</code>. Stored in your browser session and sent via <code>X-Admin-Token</code>.</div>
-      <label class="field-label" for="adminTokenInput">Admin Token</label>
-      <input id="adminTokenInput" class="field-input" type="password" placeholder="Leave blank for open demo mode" />
-      <button class="btn btn-emerald" style="width:100%;justify-content:center;" onclick="saveAdminToken()">Save Token &amp; Reload</button>
-    </div>
-  </div>
-
   <script>
+    const PAGE_META = {
+      overview: { title: 'Overview', sub: 'Real-time spend governance, loop circuit-breaking, and data privacy enforcement.' },
+      simulator: { title: 'Policy Simulator', sub: 'Test live redaction, sk-proj key detection, and zero-false-alarm order IDs before rollout.' },
+      audit: { title: 'Waste Audit', sub: 'Quantify cache savings, avoidable spend, loop prevention, and 30-day projected ROI.' },
+      protections: { title: 'Protection Rules', sub: 'Switch live enforcement modes and review active security & reliability guardrails.' },
+      compliance: { title: 'Compliance Logs', sub: 'Filter and export metadata-only privacy and override audit trails (zero raw PII stored).' },
+      admin: { title: 'Admin Access', sub: 'Manage server admin authentication, expiring manager overrides, kill switch, and SDK setup.' },
+    };
+
     let latestAudit = null;
-    function adminHeaders(extra = {}) {
-      const tok = sessionStorage.getItem('dhm_admin_token') || '';
-      const h = { ...extra };
-      if (tok) h['X-Admin-Token'] = tok;
-      return h;
-    }
     let currency = 'INR';
     let lastAuditRaw = '';
+    let activePage = 'overview';
     const DAILY_BUDGET_USD = 10.0;
 
     function fmtInr(val) {
@@ -718,13 +833,70 @@ client = OpenAI(
     function escapeHtml(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
+    function adminHeaders(extra = {}) {
+      const tok = sessionStorage.getItem('dhm_admin_token') || '';
+      const h = { ...extra };
+      if (tok) h['X-Admin-Token'] = tok;
+      return h;
+    }
+    function getWorkspaceId() {
+      return document.getElementById('wsSelect').value || 'default';
+    }
+
+    function updateAdminBadges() {
+      const hasTok = Boolean(sessionStorage.getItem('dhm_admin_token'));
+      const topBtn = document.getElementById('topAdminBtn');
+      const navBadge = document.getElementById('navAdminBadge');
+      const chip = document.getElementById('adminStatusChip');
+      if (hasTok) {
+        topBtn.textContent = 'Admin Unlocked';
+        topBtn.classList.add('authed');
+        navBadge.textContent = 'Key Set';
+        chip.textContent = 'Token Active';
+      } else {
+        topBtn.textContent = 'Admin Access';
+        topBtn.classList.remove('authed');
+        navBadge.textContent = 'Demo';
+        chip.textContent = 'Open Demo Mode';
+      }
+      const inp = document.getElementById('adminTokenInput');
+      if (inp && document.activeElement !== inp) {
+        inp.value = sessionStorage.getItem('dhm_admin_token') || '';
+      }
+    }
+
+    function updateSdkSnippet() {
+      const ws = getWorkspaceId();
+      const el = document.getElementById('sdkCode');
+      if (!el) return;
+      el.textContent = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="http://localhost:8000/v1",\n    api_key="your-team-api-key",\n    default_headers={\n        "X-Workspace-Id": "${ws}",\n        "X-Agent-Session-Id": "session-01",\n    },\n)`;
+    }
+
+    function navigateTo(page) {
+      if (!PAGE_META[page]) page = 'overview';
+      activePage = page;
+      document.querySelectorAll('.page-view').forEach(v => v.classList.remove('active'));
+      const target = document.getElementById(`page-${page}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.page === page);
+      });
+
+      document.getElementById('pageTitle').textContent = PAGE_META[page].title;
+      document.getElementById('pageSub').textContent = PAGE_META[page].sub;
+      if (window.location.hash !== `#${page}`) {
+        history.replaceState(null, '', `#${page}`);
+      }
+      if (page === 'compliance') loadComplianceLogs();
+      if (page === 'admin') { updateAdminBadges(); updateSdkSnippet(); }
+    }
 
     function renderCleanMarkdown(rawText) {
       const lines = escapeHtml(rawText).split(/\r?\n/);
       let html = '';
       let inList = false;
       const fmt = (t) => t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<strong>$1</strong>').replace(/\*/g, '');
-
       for (const rawLine of lines) {
         const line = rawLine.trim();
         if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
@@ -753,16 +925,7 @@ client = OpenAI(
       row.className = 'act-row';
       row.innerHTML = `<div class="act-left"><span class="act-dot" style="background:${color}"></span><span>${escapeHtml(label)}</span></div><span class="act-time">${now}</span>`;
       feed.prepend(row);
-      while (feed.children.length > 10) feed.removeChild(feed.lastChild);
-    }
-
-    function setActiveNav(el) {
-      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
-      el.classList.add('active');
-    }
-
-    function getWorkspaceId() {
-      return document.getElementById('wsSelect').value || 'default';
+      while (feed.children.length > 12) feed.removeChild(feed.lastChild);
     }
 
     function setCurrency(cur) {
@@ -779,44 +942,22 @@ client = OpenAI(
       if (kind === 'secret') box.value = 'Debug this key: sk-proj-AbCdEf1234567890GhIjKlMnOpQrStUv';
       if (kind === 'order') box.value = 'Order ID 123456789012 was delivered today — confirm status in one line.';
     }
-    function openOverrideModal() { document.getElementById('overrideModal').classList.add('open'); }
-    function closeOverrideModal() { document.getElementById('overrideModal').classList.remove('open'); }
-    function openAdminModal() {
-      document.getElementById('adminTokenInput').value = sessionStorage.getItem('dhm_admin_token') || '';
-      document.getElementById('adminModal').classList.add('open');
-    }
-    function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
+
     function saveAdminToken() {
       const val = document.getElementById('adminTokenInput').value.trim();
       if (val) sessionStorage.setItem('dhm_admin_token', val);
       else sessionStorage.removeItem('dhm_admin_token');
-      closeAdminModal();
+      updateAdminBadges();
+      pushEvent(val ? 'Admin token saved for session' : 'Admin token cleared', 'var(--indigo)');
       loadDashboard();
     }
-    async function submitOverride() {
-      const ws = getWorkspaceId();
-      const manager_id = document.getElementById('ovrManager').value.trim() || 'manager@company.com';
-      const reason = document.getElementById('ovrReason').value.trim() || 'Approved exception';
-      const ttl_minutes = parseInt(document.getElementById('ovrTtl').value, 10) || 30;
-      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/override`, {
-        method: 'POST',
-        headers: adminHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ manager_id, reason, ttl_minutes })
-      });
-      if (res.status === 401) { closeOverrideModal(); openAdminModal(); return; }
-      if (res.ok) {
-        pushEvent(`Manager Override active (${ttl_minutes}m) by ${manager_id}`, 'var(--amber)');
-        closeOverrideModal();
-        await loadDashboard();
-      }
+    function clearAdminToken() {
+      sessionStorage.removeItem('dhm_admin_token');
+      document.getElementById('adminTokenInput').value = '';
+      updateAdminBadges();
+      loadDashboard();
     }
 
-    function openSdkModal() {
-      const ws = getWorkspaceId();
-      document.getElementById('sdkCode').textContent = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="http://localhost:8000/v1",\n    api_key="managed-by-control-plane",\n    default_headers={\n        "X-Workspace-Id": "${ws}",\n        "X-Agent-Session-Id": "session-01",\n    },\n)`;
-      document.getElementById('sdkModal').classList.add('open');
-    }
-    function closeSdkModal() { document.getElementById('sdkModal').classList.remove('open'); }
     function copySdk() {
       navigator.clipboard.writeText(document.getElementById('sdkCode').textContent);
       const btn = document.getElementById('copySdkBtn');
@@ -828,37 +969,57 @@ client = OpenAI(
       navigator.clipboard.writeText(lastAuditRaw);
       const btn = document.getElementById('copyAuditBtn');
       btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = 'Copy', 1500);
+      setTimeout(() => btn.textContent = 'Copy Report', 1500);
+    }
+
+    function updateModeButtons(mode) {
+      const m = (mode || 'enforce').toLowerCase();
+      document.getElementById('modeMonitor').className = m === 'monitor' ? 'active' : '';
+      document.getElementById('modeRedact').className = m === 'redact' ? 'active' : '';
+      document.getElementById('modeEnforce').className = m === 'enforce' ? 'active' : '';
+      document.getElementById('modeCardMonitor').classList.toggle('active', m === 'monitor');
+      document.getElementById('modeCardRedact').classList.toggle('active', m === 'redact');
+      document.getElementById('modeCardEnforce').classList.toggle('active', m === 'enforce');
+      document.getElementById('ovModeChip').textContent = m.toUpperCase();
+
+      const healthText = document.getElementById('healthText');
+      if (latestAudit && !latestAudit.paused && healthText) {
+        healthText.textContent = m === 'monitor' ? 'Monitor Mode (Log Only)' : m === 'redact' ? 'Redact Mode (PII Shield)' : 'Gateway Protected';
+      }
     }
 
     function renderAudit() {
       if (!latestAudit) return;
       const a = latestAudit;
       const sel = document.getElementById('wsSelect');
-      document.getElementById('wsHeading').textContent = sel.options[sel.selectedIndex].text;
+      document.getElementById('pageKicker').textContent = sel.options[sel.selectedIndex].text;
+      updateSdkSnippet();
 
-      // Kill switch & health state
       const killBtn = document.getElementById('killBtn');
+      const adminKillBtn = document.getElementById('adminKillBtn');
+      const adminKillChip = document.getElementById('adminKillChip');
       const pill = document.getElementById('healthPill');
       const healthText = document.getElementById('healthText');
       if (a.paused) {
         killBtn.textContent = 'Resume Workspace';
         killBtn.className = 'btn btn-emerald';
+        adminKillBtn.textContent = 'Resume Workspace';
+        adminKillBtn.className = 'btn btn-emerald';
+        adminKillChip.textContent = 'Paused (423)';
         pill.className = 'live-pill paused';
         healthText.textContent = 'Workspace Paused';
       } else {
         killBtn.textContent = 'Kill Switch';
         killBtn.className = 'btn btn-danger';
+        adminKillBtn.textContent = 'Activate Kill Switch';
+        adminKillBtn.className = 'btn btn-danger';
+        adminKillChip.textContent = 'Active';
         pill.className = 'live-pill';
         healthText.textContent = 'Gateway Protected';
       }
 
-      // Sync live enforcement mode switch
-      if (a.enforcement_mode) {
-        updateModeButtons(a.enforcement_mode);
-      }
+      if (a.enforcement_mode) updateModeButtons(a.enforcement_mode);
 
-      // Budget Utilization Ring (circumference ~ 201)
       const ratio = Math.min(1, Number(a.daily_spend_usd || 0) / DAILY_BUDGET_USD);
       const pct = Math.round(ratio * 100);
       const ring = document.getElementById('budgetRing');
@@ -870,37 +1031,28 @@ client = OpenAI(
         document.getElementById('dailyMain').textContent = fmtInr(a.daily_spend_inr);
         document.getElementById('dailySub').textContent = `${fmtUsd(a.daily_spend_usd)} today · ${fmtInr(a.monthly_spend_inr)} month`;
         document.getElementById('savedMain').textContent = fmtInr(a.total_savings_inr);
-        document.getElementById('savedSub').textContent = `Cache ${fmtInr(a.estimated_cache_savings_inr)} · Extra Spend ${fmtInr(a.avoidable_extra_spend_inr)}`;
+        document.getElementById('savedSub').textContent = `Cache ${fmtInr(a.estimated_cache_savings_inr)} · Extra ${fmtInr(a.avoidable_extra_spend_inr)}`;
         document.getElementById('autoDowngrades').textContent = `${fmtInr(a.loop_savings_inr)} loop spend prevented`;
+        document.getElementById('waCache').textContent = fmtInr(a.estimated_cache_savings_inr);
+        document.getElementById('waExtra').textContent = fmtInr(a.avoidable_extra_spend_inr);
+        document.getElementById('waLoop').textContent = fmtInr(a.loop_savings_inr);
+        document.getElementById('waTotal').textContent = fmtInr(a.total_savings_inr);
       } else {
         document.getElementById('dailyMain').textContent = fmtUsd(a.daily_spend_usd);
         document.getElementById('dailySub').textContent = `${fmtInr(a.daily_spend_inr)} today · ${fmtUsd(a.monthly_spend_usd)} month`;
         document.getElementById('savedMain').textContent = fmtUsd(a.total_savings_usd);
-        document.getElementById('savedSub').textContent = `Cache ${fmtUsd(a.estimated_cache_savings_usd)} · Extra Spend ${fmtUsd(a.avoidable_extra_spend_usd)}`;
+        document.getElementById('savedSub').textContent = `Cache ${fmtUsd(a.estimated_cache_savings_usd)} · Extra ${fmtUsd(a.avoidable_extra_spend_usd)}`;
         document.getElementById('autoDowngrades').textContent = `${fmtUsd(a.loop_savings_usd)} loop spend prevented`;
+        document.getElementById('waCache').textContent = fmtUsd(a.estimated_cache_savings_usd);
+        document.getElementById('waExtra').textContent = fmtUsd(a.avoidable_extra_spend_usd);
+        document.getElementById('waLoop').textContent = fmtUsd(a.loop_savings_usd);
+        document.getElementById('waTotal').textContent = fmtUsd(a.total_savings_usd);
       }
 
+      document.getElementById('waCacheHits').textContent = `${a.cache_hits || 0} instant cache hits`;
       document.getElementById('loopsBlocked').textContent = a.loops_blocked;
       document.getElementById('piiCaught').textContent = a.pii_detections;
       document.getElementById('totalReqs').textContent = `${a.total_requests} requests monitored`;
-    }
-
-    function updateModeButtons(mode) {
-      const m = (mode || 'enforce').toLowerCase();
-      document.getElementById('modeMonitor').className = m === 'monitor' ? 'active' : '';
-      document.getElementById('modeRedact').className = m === 'redact' ? 'active' : '';
-      document.getElementById('modeEnforce').className = m === 'enforce' ? 'active' : '';
-      const pill = document.getElementById('healthPill');
-      const healthText = document.getElementById('healthText');
-      if (latestAudit && !latestAudit.paused && pill && healthText) {
-        if (m === 'monitor') {
-          healthText.textContent = 'Monitor Mode (Log Only)';
-        } else if (m === 'redact') {
-          healthText.textContent = 'Redact Mode (PII Shield)';
-        } else {
-          healthText.textContent = 'Gateway Protected';
-        }
-      }
     }
 
     async function setMode(mode) {
@@ -910,24 +1062,42 @@ client = OpenAI(
           headers: adminHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ mode }),
         });
-        if (res.status === 401) { openAdminModal(); return; }
+        if (res.status === 401) { navigateTo('admin'); return; }
         if (!res.ok) return;
         const data = await res.json();
         if (latestAudit) latestAudit.enforcement_mode = data.mode;
         updateModeButtons(data.mode);
-        pushEvent(`Mode switched to ${data.mode.toUpperCase()} (live, no restart)`, data.mode === 'monitor' ? 'var(--amber)' : 'var(--emerald)');
-      } catch (e) {
-        console.error('Failed to switch mode:', e);
-      }
+        pushEvent(`Mode switched to ${data.mode.toUpperCase()} (live)`, data.mode === 'monitor' ? 'var(--amber)' : 'var(--emerald)');
+      } catch (e) { console.error(e); }
     }
 
     async function toggleKillSwitch() {
       const ws = getWorkspaceId();
       const pausing = !(latestAudit && latestAudit.paused);
-      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, { method: 'POST', headers: adminHeaders() });
-      if (res.status === 401) { openAdminModal(); return; }
+      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, {
+        method: 'POST',
+        headers: adminHeaders(),
+      });
+      if (res.status === 401) { navigateTo('admin'); return; }
       pushEvent(pausing ? `Emergency Kill Switch activated (${ws})` : `Workspace resumed (${ws})`, pausing ? 'var(--rose)' : 'var(--emerald)');
       await loadDashboard();
+    }
+
+    async function submitOverride() {
+      const ws = getWorkspaceId();
+      const manager_id = document.getElementById('ovrManager').value.trim() || 'manager@company.com';
+      const reason = document.getElementById('ovrReason').value.trim() || 'Approved exception';
+      const ttl_minutes = parseInt(document.getElementById('ovrTtl').value, 10) || 30;
+      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/override`, {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ manager_id, reason, ttl_minutes }),
+      });
+      if (res.status === 401) { navigateTo('admin'); return; }
+      if (res.ok) {
+        pushEvent(`Manager Override active (${ttl_minutes}m) by ${manager_id}`, 'var(--amber)');
+        await loadDashboard();
+      }
     }
 
     async function sendTestPrompt() {
@@ -935,16 +1105,21 @@ client = OpenAI(
       const content = document.getElementById('promptInput').value.trim();
       const btn = document.getElementById('sendBtn');
       const out = document.getElementById('playOutput');
+      const meta = document.getElementById('simMeta');
+      const t0 = performance.now();
       btn.disabled = true;
+      meta.textContent = 'Processing...';
       out.className = 'rich-output placeholder';
       out.textContent = 'Running policy checks and processing request...';
       try {
         const res = await fetch('/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': ws },
-          body: JSON.stringify({ messages: [{ role: 'user', content }] })
+          body: JSON.stringify({ messages: [{ role: 'user', content }] }),
         });
         const data = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        meta.textContent = `HTTP ${res.status} · ${ms} ms`;
         out.className = 'rich-output';
         if (!res.ok) {
           out.innerHTML = `<p style="color:var(--rose)"><strong>Blocked (${res.status}):</strong> ${escapeHtml(data.detail || 'Stopped by active policy')}</p>`;
@@ -952,12 +1127,12 @@ client = OpenAI(
         } else {
           const reply = data.choices?.[0]?.message?.content || '';
           const cp = data.control_plane || {};
-          const piiCount = (cp.pii_findings || []).length;
-          const statusHtml = piiCount > 0
-            ? `<span class="shield-warn">Privacy Shield: ${piiCount} sensitive item(s) masked</span>`
-            : `<span class="shield-ok">Policy Passed · Clean Payload</span>`;
+          const findings = cp.pii_findings || [];
+          const statusHtml = findings.length > 0
+            ? `<span class="shield-warn">Privacy Shield: ${findings.length} item(s) detected (${escapeHtml(findings.join(', '))})</span>`
+            : `<span class="shield-ok">Policy Passed · Clean Payload (0 false alarms)</span>`;
           out.innerHTML = renderCleanMarkdown(reply) + `<div class="result-footer">${statusHtml}</div>`;
-          pushEvent(piiCount > 0 ? `Masked ${piiCount} sensitive item(s) & completed` : 'Policy test completed cleanly', piiCount > 0 ? 'var(--amber)' : 'var(--emerald)');
+          pushEvent(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)` : 'Policy test passed cleanly', findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
         }
       } catch (e) {
         out.className = 'rich-output';
@@ -974,10 +1149,10 @@ client = OpenAI(
       const out = document.getElementById('agentOutput');
       btn.disabled = true;
       out.className = 'rich-output placeholder';
-      out.textContent = 'Compiling spend, cache efficiency, and security insights...';
+      out.textContent = 'Compiling live spend, cache efficiency, and security insights...';
       try {
         const res = await fetch(`/admin/agent/audit/${encodeURIComponent(ws)}`, { method: 'POST', headers: adminHeaders() });
-        if (res.status === 401) { openAdminModal(); return; }
+        if (res.status === 401) { navigateTo('admin'); return; }
         const data = await res.json();
         lastAuditRaw = data.report || '';
         document.getElementById('copyAuditBtn').style.display = lastAuditRaw ? 'inline-flex' : 'none';
@@ -1002,7 +1177,7 @@ client = OpenAI(
         if (data.override) {
           const o = data.override;
           document.getElementById('overrideBannerText').textContent =
-            `Manager Override active for ${ws} · Approved by ${o.manager_id} (${o.reason}) · Expires ${o.expires_at || 'soon'}`;
+            `Manager Override active (${ws}) · Approved by ${o.manager_id} — "${o.reason}" · Expires ${o.expires_at || 'soon'}`;
           banner.classList.add('show');
         } else {
           banner.classList.remove('show');
@@ -1016,7 +1191,7 @@ client = OpenAI(
       const ws = getWorkspaceId();
       const action = document.getElementById('logActionFilter').value;
       const dtype = document.getElementById('logTypeFilter').value;
-      const params = new URLSearchParams({ workspace_id: ws, limit: '25' });
+      const params = new URLSearchParams({ workspace_id: ws, limit: '50' });
       if (action) params.set('action', action);
       if (dtype) params.set('data_type', dtype);
       const tbody = document.getElementById('complianceTableBody');
@@ -1025,8 +1200,9 @@ client = OpenAI(
         if (!res.ok) return;
         const data = await res.json();
         const events = data.events || [];
+        document.getElementById('navLogCount').textContent = String(events.length);
         if (!events.length) {
-          tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px;">No compliance events match this filter yet — run a PAN or sk-proj key test above.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">No compliance events match this filter yet — run a PAN or sk-proj key test in Policy Simulator.</td></tr>';
           return;
         }
         tbody.innerHTML = events.map(ev => {
@@ -1037,7 +1213,7 @@ client = OpenAI(
           const cls = act.includes('block') ? 'blocked' : act.includes('override') ? 'override' : act.includes('redact') ? 'redacted' : 'clean';
           const ts = (ev.timestamp || '').replace('T', ' ').slice(0, 19);
           return `<tr>
-            <td style="color:var(--muted);white-space:nowrap;">${escapeHtml(ts)}</td>
+            <td style="color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;">${escapeHtml(ts)}</td>
             <td>${escapeHtml(ev.workspace_id || ws)}</td>
             <td style="color:var(--muted);">${escapeHtml(ev.actor || 'workspace')}</td>
             <td>${types}</td>
@@ -1045,9 +1221,7 @@ client = OpenAI(
             <td style="color:var(--muted);">${escapeHtml(ev.detail || ev.model || '—')}</td>
           </tr>`;
         }).join('');
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
     }
 
     async function exportLogsCsv() {
@@ -1058,7 +1232,7 @@ client = OpenAI(
       if (action) params.set('action', action);
       if (dtype) params.set('data_type', dtype);
       const res = await fetch(`/admin/logs?${params.toString()}`, { headers: adminHeaders() });
-      if (res.status === 401) { openAdminModal(); return; }
+      if (res.status === 401) { navigateTo('admin'); return; }
       if (!res.ok) return;
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -1074,14 +1248,18 @@ client = OpenAI(
       const ws = getWorkspaceId();
       try {
         const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`, { headers: adminHeaders() });
-        if (res.status === 401) { openAdminModal(); return; }
+        if (res.status === 401) { navigateTo('admin'); return; }
         latestAudit = await res.json();
         renderAudit();
         await Promise.all([loadOverrideStatus(), loadComplianceLogs()]);
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
     }
+
+    // Initialize route from URL hash
+    const initialHash = (window.location.hash || '#overview').replace('#', '');
+    navigateTo(PAGE_META[initialHash] ? initialHash : 'overview');
+    updateAdminBadges();
+    updateSdkSnippet();
     loadDashboard();
     setInterval(loadDashboard, 10000);
   </script>
