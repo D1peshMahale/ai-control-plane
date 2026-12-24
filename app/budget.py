@@ -1,31 +1,38 @@
+import json
+from functools import lru_cache
+from pathlib import Path
 import tiktoken
 from app.config import get_settings
 
-# Approximate USD rates per 1,000 tokens (input, output)
-MODEL_RATES: dict[str, tuple[float, float]] = {
-    # Groq
-    "llama-3.3-70b-versatile": (0.00059, 0.00079),
-    "llama-3.1-8b-instant": (0.00005, 0.00008),
-    # Google Gemini
-    "gemini-3.5-flash-lite": (0.00010, 0.00040),
-    "gemini-2.5-flash": (0.00015, 0.00060),
-    "gemini-3.8-flash": (0.00015, 0.00060),
-    "gemini-2.5-pro": (0.00125, 0.01000),
-    # DeepSeek
-    "deepseek-chat": (0.00028, 0.00042),
-    "deepseek-v4": (0.00028, 0.00042),
-    # OpenAI
-    "gpt-4o-mini": (0.00015, 0.00060),
-    "gpt-4o": (0.00250, 0.01000),
-    "gpt-5.5": (0.00200, 0.01200),
-    # Anthropic Claude
-    "claude-sonnet-4-6": (0.00300, 0.01500),
-    "claude-opus-5-5": (0.01500, 0.07500),
-    # Local Ollama (zero API cost)
-    "llama3": (0.0, 0.0),
-    "qwen3": (0.0, 0.0),
-}
-DEFAULT_RATES = (0.00020, 0.00040)
+FALLBACK_DEFAULT_RATES = (0.00020, 0.00040)
+
+
+@lru_cache(maxsize=4)
+def _load_pricing_file(path_str: str) -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
+    path = Path(path_str)
+    if path.exists():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            models = {
+                k: (float(v[0]), float(v[1]))
+                for k, v in (raw.get("models") or {}).items()
+                if isinstance(v, list) and len(v) == 2
+            }
+            default_raw = raw.get("default")
+            default_rates = (
+                (float(default_raw[0]), float(default_raw[1]))
+                if isinstance(default_raw, list) and len(default_raw) == 2
+                else FALLBACK_DEFAULT_RATES
+            )
+            return models, default_rates
+        except Exception:
+            pass
+    return {}, FALLBACK_DEFAULT_RATES
+
+
+def get_model_rates() -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
+    settings = get_settings()
+    return _load_pricing_file(settings.model_pricing_path)
 
 
 def normalize_model_name(model: str) -> str:
@@ -33,6 +40,12 @@ def normalize_model_name(model: str) -> str:
     if "/" in model:
         return model.split("/", 1)[1]
     return model
+
+
+def is_known_model(model: str) -> bool:
+    clean_model = normalize_model_name(model)
+    models, _ = get_model_rates()
+    return clean_model in models
 
 
 def count_tokens(text: str, model: str = "gpt-4o-mini") -> int:
@@ -57,9 +70,9 @@ def estimate_cost(
     cached_tokens: int = 0,
 ) -> float:
     clean_model = normalize_model_name(model)
-    in_rate, out_rate = MODEL_RATES.get(clean_model, DEFAULT_RATES)
+    models, default_rates = get_model_rates()
+    in_rate, out_rate = models.get(clean_model, default_rates)
     billable_in = max(0, prompt_tokens - cached_tokens)
-    # Cached input tokens are typically billed at ~25-50% of standard input rate
     cached_in_cost = (cached_tokens / 1000.0) * (in_rate * 0.25)
     cost = (billable_in / 1000.0) * in_rate + cached_in_cost + (completion_tokens / 1000.0) * out_rate
     return round(cost, 8)
@@ -70,8 +83,12 @@ def evaluate_budget(
     monthly_spend: float,
     estimated_call_cost: float,
     workspace: dict | None = None,
+    *,
+    daily_tokens: int = 0,
+    monthly_tokens: int = 0,
+    estimated_tokens: int = 0,
 ) -> dict:
-    """Evaluate budget limits and whether graceful model downgrade should trigger."""
+    """Evaluate USD budgets, token limits, and whether graceful model downgrade should trigger."""
     settings = get_settings()
     daily_limit = (
         float(workspace["daily_budget"])
@@ -82,6 +99,16 @@ def evaluate_budget(
         float(workspace["monthly_budget"])
         if workspace and workspace.get("monthly_budget") is not None
         else settings.default_monthly_budget
+    )
+    daily_tok_limit = (
+        int(workspace["daily_token_limit"])
+        if workspace and workspace.get("daily_token_limit") is not None
+        else settings.default_daily_token_limit
+    )
+    monthly_tok_limit = (
+        int(workspace["monthly_token_limit"])
+        if workspace and workspace.get("monthly_token_limit") is not None
+        else settings.default_monthly_token_limit
     )
 
     projected_daily = daily_spend + estimated_call_cost
@@ -105,6 +132,28 @@ def evaluate_budget(
             "allowed": False,
             "should_downgrade": False,
             "reason": f"Monthly budget limit (${monthly_limit:.2f}) exceeded (current: ${monthly_spend:.4f})",
+            "daily_limit": daily_limit,
+            "monthly_limit": monthly_limit,
+            "daily_ratio": round(daily_ratio, 4),
+            "monthly_ratio": round(monthly_ratio, 4),
+        }
+
+    if daily_tok_limit > 0 and (daily_tokens + estimated_tokens) > daily_tok_limit:
+        return {
+            "allowed": False,
+            "should_downgrade": False,
+            "reason": f"Daily token limit ({daily_tok_limit:,} tokens) exceeded (current: {daily_tokens:,})",
+            "daily_limit": daily_limit,
+            "monthly_limit": monthly_limit,
+            "daily_ratio": round(daily_ratio, 4),
+            "monthly_ratio": round(monthly_ratio, 4),
+        }
+
+    if monthly_tok_limit > 0 and (monthly_tokens + estimated_tokens) > monthly_tok_limit:
+        return {
+            "allowed": False,
+            "should_downgrade": False,
+            "reason": f"Monthly token limit ({monthly_tok_limit:,} tokens) exceeded (current: {monthly_tokens:,})",
             "daily_limit": daily_limit,
             "monthly_limit": monthly_limit,
             "daily_ratio": round(daily_ratio, 4),

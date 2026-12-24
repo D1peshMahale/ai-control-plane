@@ -1,21 +1,82 @@
+import csv
+import hmac
+import io
 from typing import Any
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent import run_finops_audit_agent
 from app.cache import (
     VALID_ENFORCEMENT_MODES,
+    check_rate_limit,
+    get_active_override,
+    get_compliance_events,
     get_enforcement_mode,
     get_waste_audit_summary,
     set_enforcement_mode,
+    set_manager_override,
     set_workspace_paused,
 )
 from app.config import get_settings
 from app.database import get_workspace, upsert_workspace
 from app.proxy import forward_chat_completion, list_configured_providers
 
+
+def require_admin(
+    x_admin_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> None:
+    """
+    Protect all /admin/* routes when ADMIN_TOKEN is configured in .env.
+    Leaves /admin/* open when ADMIN_TOKEN is empty (local/demo convenience).
+    """
+    settings = get_settings()
+    expected = settings.admin_token.strip()
+    if not expected:
+        return
+
+    provided = x_admin_token
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[7:].strip()
+
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Admin authentication required")
+
+
+def resolve_team_workspace(
+    authorization: str | None,
+    x_api_key: str | None,
+    x_workspace_id: str | None,
+) -> tuple[str, str]:
+    """
+    Derive (workspace_id, actor) server-side from WORKSPACE_API_KEYS when configured.
+    Ignores spoofable X-Workspace-Id headers once team keys are active.
+    """
+    settings = get_settings()
+    key_map = settings.get_workspace_key_map()
+    if not key_map:
+        ws = x_workspace_id or "default"
+        return ws, f"ws:{ws}"
+
+    provided_key = x_api_key
+    if not provided_key and authorization and authorization.lower().startswith("bearer "):
+        provided_key = authorization[7:].strip()
+
+    if not provided_key or provided_key not in key_map:
+        raise HTTPException(status_code=401, detail="Valid team API key required")
+
+    ws = key_map[provided_key]
+    actor_tag = f"key:...{provided_key[-4:]}" if len(provided_key) >= 4 else "key"
+    return ws, actor_tag
+
+
 router = APIRouter()
-admin_router = APIRouter(prefix="/admin", tags=["admin"])
+admin_router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 class ChatMessage(BaseModel):
@@ -38,6 +99,8 @@ class WorkspaceConfig(BaseModel):
     name: str
     daily_budget: float = 10.0
     monthly_budget: float = 100.0
+    daily_token_limit: int = 0
+    monthly_token_limit: int = 0
     active: bool = True
 
 
@@ -45,13 +108,18 @@ class ModeConfig(BaseModel):
     mode: str
 
 
+class OverrideRequest(BaseModel):
+    manager_id: str
+    reason: str
+    ttl_minutes: int = 30
+
+
 @router.get("/health")
 async def health_check():
-    settings = get_settings()
     return {
         "status": "ok",
         "service": "DHM Intelligence",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "enforcement_mode": get_enforcement_mode(),
     }
 
@@ -59,15 +127,23 @@ async def health_check():
 @router.post("/v1/chat/completions")
 async def chat_completions(
     req: ChatCompletionRequest,
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
     x_workspace_id: str | None = Header(default="default"),
     x_agent_session_id: str | None = Header(default=None),
 ):
+    workspace_id, actor = resolve_team_workspace(authorization, x_api_key, x_workspace_id)
+    allowed, rate_reason = check_rate_limit(actor)
+    if not allowed:
+        raise HTTPException(status_code=429, detail=rate_reason)
+
     payload = req.model_dump(exclude_none=True)
     payload["messages"] = [m.model_dump(exclude_none=True) for m in req.messages]
     return await forward_chat_completion(
         payload=payload,
-        workspace_id=x_workspace_id or "default",
+        workspace_id=workspace_id,
         session_id=x_agent_session_id,
+        actor=actor,
     )
 
 
@@ -95,6 +171,64 @@ async def resume_workspace(workspace_id: str):
     """Resume a paused workspace."""
     set_workspace_paused(workspace_id, False)
     return {"workspace_id": workspace_id, "paused": False, "status": "active"}
+
+
+@admin_router.post("/workspaces/{workspace_id}/override")
+async def grant_override(workspace_id: str, body: OverrideRequest):
+    """Grant a temporary, logged manager budget override that expires automatically."""
+    rec = set_manager_override(
+        workspace_id=workspace_id,
+        manager_id=body.manager_id,
+        reason=body.reason,
+        ttl_minutes=body.ttl_minutes,
+    )
+    return {"status": "override_active", "override": rec}
+
+
+@admin_router.get("/workspaces/{workspace_id}/override")
+async def fetch_override(workspace_id: str):
+    """Inspect whether a workspace currently has an active manager override."""
+    return {"workspace_id": workspace_id, "override": get_active_override(workspace_id)}
+
+
+@admin_router.get("/logs")
+async def fetch_compliance_logs(
+    workspace_id: str | None = Query(default=None),
+    action: str | None = Query(default=None),
+    data_type: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=1000),
+    format: str = Query(default="json"),
+):
+    """Filter and export metadata-only compliance logs (JSON or CSV; never stores raw PII)."""
+    events = get_compliance_events(
+        workspace_id=workspace_id,
+        action=action,
+        data_type=data_type,
+        limit=limit,
+    )
+    if format.lower() == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["timestamp", "workspace_id", "actor", "data_types", "action", "model", "unknown_model", "detail"])
+        for ev in events:
+            writer.writerow(
+                [
+                    ev.get("timestamp", ""),
+                    ev.get("workspace_id", ""),
+                    ev.get("actor", ""),
+                    "|".join(ev.get("data_types") or []),
+                    ev.get("action", ""),
+                    ev.get("model", ""),
+                    ev.get("unknown_model", False),
+                    ev.get("detail", ""),
+                ]
+            )
+        return PlainTextResponse(
+            content=buf.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=dhm_compliance_logs.csv"},
+        )
+    return {"count": len(events), "events": events}
 
 
 @admin_router.get("/mode")

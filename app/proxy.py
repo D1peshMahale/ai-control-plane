@@ -6,97 +6,99 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.budget import count_tokens, estimate_cost, evaluate_budget
+from app.budget import count_tokens, estimate_cost, evaluate_budget, is_known_model
 from app.cache import (
     add_spend,
+    add_tokens,
+    check_fail_mode_backend,
     check_runaway_loop,
+    get_active_override,
     get_cached,
     get_enforcement_mode,
     get_spend,
+    get_tokens,
     is_workspace_paused,
     record_audit_event,
+    record_compliance_event,
+    reserve_budget,
     set_cached,
+    settle_budget_reservation,
 )
 from app.config import get_settings
 from app.database import get_workspace, log_request
-from app.secrets import inspect_and_scrub
+from app.secrets import inspect_and_scrub_messages, sanitize_error_message
 
 
 @dataclass
 class ProviderTarget:
     provider: str
+    upstream_model: str
     base_url: str
     api_key: str
-    upstream_model: str
     requested_model: str
 
 
 def _infer_provider(model: str) -> tuple[str, str]:
-    """Return (provider_name, bare_model_name)."""
+    """Parse 'provider/model' or infer provider from model naming conventions."""
     if "/" in model:
-        prefix, bare = model.split("/", 1)
-        return prefix.lower(), bare
+        prefix, rest = model.split("/", 1)
+        p = prefix.lower().strip()
+        if p in ("groq", "gemini", "openrouter", "openai", "ollama"):
+            return p, rest.strip()
+
     lower = model.lower()
     if lower.startswith("gemini"):
         return "gemini", model
-    if lower.startswith("gpt-") or lower.startswith("o1") or lower.startswith("o3"):
+    if lower.startswith(("gpt-", "o1", "o3", "o4")):
         return "openai", model
-    if lower.startswith("llama") or lower.startswith("mixtral") or lower.startswith("gemma"):
-        return "groq", model
-    return "legacy", model
+    if lower.startswith("ollama:"):
+        return "ollama", model.split(":", 1)[1]
+    return "groq", model
 
 
 def resolve_provider(model: str) -> ProviderTarget:
-    """Resolve a requested model into its OpenAI-compatible provider endpoint and API key."""
     settings = get_settings()
-    provider, bare_model = _infer_provider(model)
+    provider, upstream_model = _infer_provider(model)
 
-    if provider == "groq":
-        return ProviderTarget(
-            provider="groq",
-            base_url=settings.groq_base_url,
-            api_key=settings.groq_api_key or settings.upstream_api_key,
-            upstream_model=bare_model,
-            requested_model=model,
-        )
     if provider == "gemini":
         return ProviderTarget(
             provider="gemini",
+            upstream_model=upstream_model,
             base_url=settings.gemini_base_url,
             api_key=settings.gemini_api_key,
-            upstream_model=bare_model,
             requested_model=model,
         )
     if provider == "openrouter":
         return ProviderTarget(
             provider="openrouter",
+            upstream_model=upstream_model,
             base_url=settings.openrouter_base_url,
             api_key=settings.openrouter_api_key,
-            upstream_model=bare_model,
             requested_model=model,
         )
     if provider == "openai":
         return ProviderTarget(
             provider="openai",
+            upstream_model=upstream_model,
             base_url=settings.openai_base_url,
             api_key=settings.openai_api_key,
-            upstream_model=bare_model,
             requested_model=model,
         )
     if provider == "ollama":
         return ProviderTarget(
             provider="ollama",
+            upstream_model=upstream_model,
             base_url=settings.ollama_base_url,
             api_key="ollama",
-            upstream_model=bare_model,
             requested_model=model,
         )
 
+    # Default: Groq (falls back to legacy upstream_* settings if groq_api_key is unset)
     return ProviderTarget(
-        provider="legacy",
-        base_url=settings.upstream_base_url,
-        api_key=settings.upstream_api_key or settings.groq_api_key,
-        upstream_model=bare_model,
+        provider="groq",
+        upstream_model=upstream_model,
+        base_url=settings.groq_base_url or settings.upstream_base_url,
+        api_key=settings.groq_api_key or settings.upstream_api_key,
         requested_model=model,
     )
 
@@ -108,31 +110,26 @@ def list_configured_providers() -> list[dict]:
             "provider": "groq",
             "configured": bool(settings.groq_api_key or settings.upstream_api_key),
             "base_url": settings.groq_base_url,
-            "tier": "Fast & Free Default",
         },
         {
             "provider": "gemini",
             "configured": bool(settings.gemini_api_key),
             "base_url": settings.gemini_base_url,
-            "tier": "Multimodal & Fallback",
         },
         {
             "provider": "openrouter",
             "configured": bool(settings.openrouter_api_key),
             "base_url": settings.openrouter_base_url,
-            "tier": "Multi-Model Aggregator",
         },
         {
             "provider": "openai",
             "configured": bool(settings.openai_api_key),
             "base_url": settings.openai_base_url,
-            "tier": "Frontier BYOK",
         },
         {
             "provider": "ollama",
             "configured": bool(settings.ollama_enabled),
             "base_url": settings.ollama_base_url,
-            "tier": "Local Offline (₹0)",
         },
     ]
 
@@ -152,7 +149,6 @@ def _build_candidate_targets(primary_model: str) -> list[ProviderTarget]:
         key = (target.provider, target.upstream_model)
         if key in seen:
             continue
-        # Only include fallback providers that actually have credentials (or ollama enabled)
         if target.provider == "ollama" and not settings.ollama_enabled:
             continue
         if target.provider != "ollama" and not target.api_key:
@@ -163,17 +159,24 @@ def _build_candidate_targets(primary_model: str) -> list[ProviderTarget]:
     return targets
 
 
-def _scrub_messages(messages: list[dict], mode: str) -> tuple[list[dict], list[str]]:
-    cleaned: list[dict] = []
-    all_findings: list[str] = []
-    for msg in messages:
-        item = dict(msg)
-        if isinstance(item.get("content"), str):
-            scrubbed, findings = inspect_and_scrub(item["content"], mode=mode)
-            item["content"] = scrubbed
-            all_findings.extend(findings)
-        cleaned.append(item)
-    return cleaned, all_findings
+def _extract_prompt_text(messages: list[dict]) -> str:
+    parts: list[str] = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, str):
+            parts.append(c)
+        elif isinstance(c, list):
+            for p in c:
+                if isinstance(p, dict) and isinstance(p.get("text"), str):
+                    parts.append(p["text"])
+                elif isinstance(p, str):
+                    parts.append(p)
+        if isinstance(m.get("tool_calls"), list):
+            for tc in m["tool_calls"]:
+                fn = tc.get("function") if isinstance(tc, dict) else None
+                if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
+                    parts.append(fn["arguments"])
+    return " ".join(parts)
 
 
 async def _send_slack_alert(message: str) -> None:
@@ -182,7 +185,7 @@ async def _send_slack_alert(message: str) -> None:
         return
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            await client.post(settings.slack_webhook_url, json={"text": message})
+            await client.post(settings.slack_webhook_url, json={"text": sanitize_error_message(message)})
     except Exception:
         pass
 
@@ -194,33 +197,73 @@ def _build_headers(api_key: str) -> dict[str, str]:
     return headers
 
 
-async def _stream_completion(
-    target: ProviderTarget,
-    request_body: dict,
+async def _stream_with_fallback(
+    candidates: list[ProviderTarget],
+    payload: dict,
+    messages: list[dict],
     workspace_id: str,
     est_prompt_tokens: int,
     pii_count: int,
     auto_downgraded: bool,
-    fallback_used: bool,
+    reserved_usd: float,
+    unknown_model: bool,
 ) -> StreamingResponse:
+    """
+    Open the upstream SSE stream and validate status BEFORE returning StreamingResponse,
+    so 404/429/5xx/network errors cleanly fall back to the next configured provider.
+    """
     settings = get_settings()
-    url = f"{target.base_url.rstrip('/')}/chat/completions"
-    headers = _build_headers(target.api_key)
+    last_error_status = 502
+    attempt_errors: list[str] = []
 
-    async def event_generator() -> AsyncIterator[bytes]:
-        collected_text_parts: list[str] = []
-        usage_in = est_prompt_tokens
-        usage_out = 0
-        cached_tok = 0
+    for idx, target in enumerate(candidates):
+        fallback_used = idx > 0
+        request_body = dict(payload)
+        request_body["model"] = target.upstream_model
+        request_body["messages"] = messages
+        url = f"{target.base_url.rstrip('/')}/chat/completions"
+        headers = _build_headers(target.api_key)
 
-        async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
-            async with client.stream("POST", url, headers=headers, json=request_body) as resp:
-                if resp.status_code >= 400:
-                    err_body = await resp.aread()
-                    raise HTTPException(
-                        status_code=resp.status_code,
-                        detail=err_body.decode(errors="ignore"),
-                    )
+        client = httpx.AsyncClient(timeout=settings.upstream_timeout)
+        try:
+            stream_ctx = client.stream("POST", url, headers=headers, json=request_body)
+            resp = await stream_ctx.__aenter__()
+        except httpx.HTTPError as exc:
+            await client.aclose()
+            last_error_status = 502
+            attempt_errors.append(
+                f"{target.provider}/{target.upstream_model}: network error ({sanitize_error_message(str(exc))})"
+            )
+            continue
+
+        if resp.status_code in (404, 429) or resp.status_code >= 500:
+            err_body = await resp.aread()
+            await stream_ctx.__aexit__(None, None, None)
+            await client.aclose()
+            last_error_status = resp.status_code
+            attempt_errors.append(
+                f"{target.provider}/{target.upstream_model} ({resp.status_code}): "
+                f"{sanitize_error_message(err_body.decode(errors='ignore'))}"
+            )
+            continue
+
+        if resp.status_code >= 400:
+            err_body = await resp.aread()
+            await stream_ctx.__aexit__(None, None, None)
+            await client.aclose()
+            if reserved_usd > 0:
+                settle_budget_reservation(workspace_id, reserved_usd, 0.0)
+            raise HTTPException(
+                status_code=resp.status_code,
+                detail=sanitize_error_message(err_body.decode(errors="ignore")),
+            )
+
+        async def event_generator() -> AsyncIterator[bytes]:
+            collected_text_parts: list[str] = []
+            usage_in = est_prompt_tokens
+            usage_out = 0
+            cached_tok = 0
+            try:
                 async for line in resp.aiter_lines():
                     if not line:
                         continue
@@ -242,43 +285,57 @@ async def _stream_completion(
                                     collected_text_parts.append(delta["content"])
                         except json.JSONDecodeError:
                             pass
+            finally:
+                await stream_ctx.__aexit__(None, None, None)
+                await client.aclose()
+                if usage_out == 0 and collected_text_parts:
+                    usage_out = count_tokens("".join(collected_text_parts), target.requested_model)
+                actual_cost = estimate_cost(target.requested_model, usage_in, usage_out, cached_tok)
+                fast_cost = estimate_cost(settings.downgrade_model, usage_in, usage_out, cached_tok)
+                avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if usage_in <= 600 else 0.0
+                if reserved_usd > 0:
+                    settle_budget_reservation(workspace_id, reserved_usd, actual_cost)
+                else:
+                    add_spend(workspace_id, actual_cost)
+                add_tokens(workspace_id, usage_in + usage_out)
+                record_audit_event(
+                    workspace_id,
+                    avoidable_extra_spend_usd=avoidable_extra,
+                    pii_count=pii_count,
+                    auto_downgraded=auto_downgraded,
+                    fallback_used=fallback_used,
+                    spend_usd=actual_cost,
+                    provider=target.provider,
+                    model=target.requested_model,
+                )
+                log_request(
+                    {
+                        "workspace_id": workspace_id,
+                        "model": target.requested_model,
+                        "cached": False,
+                        "prompt_tokens": usage_in,
+                        "completion_tokens": usage_out,
+                        "cost_usd": actual_cost,
+                    }
+                )
 
-        if usage_out == 0 and collected_text_parts:
-            usage_out = count_tokens("".join(collected_text_parts), target.requested_model)
-
-        actual_cost = estimate_cost(target.requested_model, usage_in, usage_out, cached_tok)
-        fast_cost = estimate_cost(settings.downgrade_model, usage_in, usage_out, cached_tok)
-        avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if usage_in <= 600 else 0.0
-        add_spend(workspace_id, actual_cost)
-        record_audit_event(
-            workspace_id,
-            avoidable_extra_spend_usd=avoidable_extra,
-            pii_count=pii_count,
-            auto_downgraded=auto_downgraded,
-            fallback_used=fallback_used,
-            spend_usd=actual_cost,
-            provider=target.provider,
-            model=target.requested_model,
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "X-Control-Plane-Provider": target.provider,
+                "X-Control-Plane-Model": target.requested_model,
+                "X-Control-Plane-Downgraded": str(auto_downgraded).lower(),
+                "X-Control-Plane-Fallback": str(fallback_used).lower(),
+                "X-Control-Plane-Unknown-Model": str(unknown_model).lower(),
+            },
         )
-        log_request(
-            {
-                "workspace_id": workspace_id,
-                "model": target.requested_model,
-                "cached": False,
-                "prompt_tokens": usage_in,
-                "completion_tokens": usage_out,
-                "cost_usd": actual_cost,
-            }
-        )
 
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "X-Control-Plane-Provider": target.provider,
-            "X-Control-Plane-Model": target.requested_model,
-            "X-Control-Plane-Downgraded": str(auto_downgraded).lower(),
-        },
+    if reserved_usd > 0:
+        settle_budget_reservation(workspace_id, reserved_usd, 0.0)
+    raise HTTPException(
+        status_code=last_error_status,
+        detail=" | ".join(attempt_errors) if attempt_errors else "All configured AI providers failed",
     )
 
 
@@ -286,30 +343,89 @@ async def forward_chat_completion(
     payload: dict,
     workspace_id: str = "default",
     session_id: str | None = None,
+    actor: str = "anonymous",
     daily_spend: float | None = None,
     monthly_spend: float | None = None,
 ):
     settings = get_settings()
+
+    # 0. Fail-mode check (when fail_mode == 'closed' and Redis is unreachable)
+    backend_ok, backend_reason = check_fail_mode_backend()
+    if not backend_ok:
+        raise HTTPException(status_code=503, detail=backend_reason)
+
     if is_workspace_paused(workspace_id):
         raise HTTPException(
             status_code=423,
             detail=f"Workspace '{workspace_id}' is paused by emergency kill switch",
         )
+
     mode = get_enforcement_mode()
     requested_model = payload.get("model") or settings.default_model
+    unknown_model = not is_known_model(requested_model)
     raw_messages = payload.get("messages", [])
     is_streaming = bool(payload.get("stream", False))
 
-    # 1. Secret & PII inspection / redaction
-    messages, pii_findings = _scrub_messages(raw_messages, mode=mode)
+    # 1. Recursive secret, India DPDP PII, custom keyword & uninspectable media check
+    messages, pii_findings, uninspectable = inspect_and_scrub_messages(raw_messages, mode=mode)
     pii_count = len(pii_findings)
 
-    # Pre-calculate estimated call cost for loop savings & budget checks
-    prompt_text = " ".join(
-        m.get("content", "") for m in messages if isinstance(m.get("content"), str)
-    )
+    if uninspectable and settings.block_uninspectable_content and mode == "enforce":
+        record_compliance_event(
+            workspace_id,
+            actor=actor,
+            data_types=uninspectable,
+            action="blocked_uninspectable",
+            model=requested_model,
+            unknown_model=unknown_model,
+            detail="Uninspectable media/file payload blocked",
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Blocked uninspectable content types: {', '.join(sorted(set(uninspectable)))}",
+        )
+
+    if pii_count > 0:
+        if settings.pii_action.lower() == "block" and mode == "enforce":
+            record_audit_event(workspace_id, pii_count=pii_count, model=requested_model)
+            record_compliance_event(
+                workspace_id,
+                actor=actor,
+                data_types=pii_findings,
+                action="blocked_sensitive_data",
+                model=requested_model,
+                unknown_model=unknown_model,
+                detail="Request blocked due to sensitive data policy",
+            )
+            raise HTTPException(
+                status_code=400,
+                detail=f"Request blocked: sensitive data detected ({', '.join(sorted(set(pii_findings)))})",
+            )
+        record_compliance_event(
+            workspace_id,
+            actor=actor,
+            data_types=pii_findings,
+            action="detected_only" if mode == "monitor" else "masked",
+            model=requested_model,
+            unknown_model=unknown_model,
+            detail="Sensitive data processed",
+        )
+    elif unknown_model:
+        record_compliance_event(
+            workspace_id,
+            actor=actor,
+            data_types=[],
+            action="unknown_model_flagged",
+            model=requested_model,
+            unknown_model=True,
+            detail="Model not found in pricing config; fallback rates applied",
+        )
+
+    # Pre-calculate estimated tokens & cost for loop savings & budget checks
+    prompt_text = _extract_prompt_text(messages)
     est_prompt_tokens = count_tokens(prompt_text, requested_model)
     est_completion_tokens = payload.get("max_tokens") or 256
+    est_total_tokens = est_prompt_tokens + est_completion_tokens
     est_cost = estimate_cost(requested_model, est_prompt_tokens, est_completion_tokens)
 
     # 2. Agent runaway loop circuit breaker (velocity + repeated pattern)
@@ -326,6 +442,15 @@ async def forward_chat_completion(
             loop_savings_usd=est_cost,
             pii_count=pii_count,
         )
+        record_compliance_event(
+            workspace_id,
+            actor=actor,
+            data_types=[],
+            action="loop_blocked" if mode == "enforce" else "loop_detected",
+            model=requested_model,
+            unknown_model=unknown_model,
+            detail=loop_reason,
+        )
         await _send_slack_alert(
             f"[DHM Intelligence] Loop detected in workspace `{workspace_id}` (session: `{session_id or 'none'}`): {loop_reason}"
         )
@@ -333,7 +458,6 @@ async def forward_chat_completion(
             raise HTTPException(status_code=429, detail=loop_reason)
 
     # 3. Cache check (non-streaming)
-
     if not is_streaming:
         cached = get_cached(workspace_id, requested_model, messages)
         if cached is not None:
@@ -354,18 +478,62 @@ async def forward_chat_completion(
             )
             return cached
 
-    # 4. Live budget check + 80% Graceful Auto-Downgrade
+    # 4. Live budget + token cap check + manager override + atomic reservation
     live_daily, live_monthly = get_spend(workspace_id)
     eff_daily = live_daily if daily_spend is None else daily_spend
     eff_monthly = live_monthly if monthly_spend is None else monthly_spend
+    daily_tok, monthly_tok = get_tokens(workspace_id)
 
     workspace = get_workspace(workspace_id)
-    budget_decision = evaluate_budget(eff_daily, eff_monthly, est_cost, workspace)
+    budget_decision = evaluate_budget(
+        eff_daily,
+        eff_monthly,
+        est_cost,
+        workspace,
+        daily_tokens=daily_tok,
+        monthly_tokens=monthly_tok,
+        estimated_tokens=est_total_tokens,
+    )
+    active_override = get_active_override(workspace_id)
+
     if not budget_decision["allowed"] and mode == "enforce":
-        await _send_slack_alert(
-            f"[DHM Intelligence] Budget blocked workspace `{workspace_id}`: {budget_decision['reason']}"
+        if active_override:
+            record_compliance_event(
+                workspace_id,
+                actor=actor,
+                data_types=[],
+                action="override_used",
+                model=requested_model,
+                unknown_model=unknown_model,
+                detail=f"Manager override by {active_override.get('manager_id')} bypassed budget block",
+            )
+        else:
+            record_compliance_event(
+                workspace_id,
+                actor=actor,
+                data_types=[],
+                action="budget_blocked",
+                model=requested_model,
+                unknown_model=unknown_model,
+                detail=budget_decision["reason"],
+            )
+            await _send_slack_alert(
+                f"[DHM Intelligence] Budget blocked workspace `{workspace_id}`: {budget_decision['reason']}"
+            )
+            raise HTTPException(status_code=402, detail=budget_decision["reason"])
+
+    # Pre-reserve budget before calling upstream so parallel requests cannot overshoot
+    reserved_usd = 0.0
+    if mode == "enforce" and not active_override and daily_spend is None and monthly_spend is None:
+        reserved_ok, reserve_reason = reserve_budget(
+            workspace_id,
+            est_cost,
+            budget_decision["daily_limit"],
+            budget_decision["monthly_limit"],
         )
-        raise HTTPException(status_code=402, detail=budget_decision["reason"])
+        if not reserved_ok:
+            raise HTTPException(status_code=402, detail=reserve_reason)
+        reserved_usd = est_cost
 
     active_model = requested_model
     auto_downgraded = False
@@ -377,8 +545,22 @@ async def forward_chat_completion(
                 f"[DHM Intelligence] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
             )
 
-    # 5. Multi-provider execution with automatic fallback on 429 / 5xx / network errors
+    # 5. Multi-provider execution with automatic fallback on 404 / 429 / 5xx / network errors
     candidates = _build_candidate_targets(active_model)
+
+    if is_streaming:
+        return await _stream_with_fallback(
+            candidates=candidates,
+            payload=payload,
+            messages=messages,
+            workspace_id=workspace_id,
+            est_prompt_tokens=est_prompt_tokens,
+            pii_count=pii_count,
+            auto_downgraded=auto_downgraded,
+            reserved_usd=reserved_usd,
+            unknown_model=unknown_model,
+        )
+
     last_error_status = 502
     attempt_errors: list[str] = []
 
@@ -388,17 +570,6 @@ async def forward_chat_completion(
         request_body["model"] = target.upstream_model
         request_body["messages"] = messages
 
-        if is_streaming:
-            return await _stream_completion(
-                target=target,
-                request_body=request_body,
-                workspace_id=workspace_id,
-                est_prompt_tokens=est_prompt_tokens,
-                pii_count=pii_count,
-                auto_downgraded=auto_downgraded,
-                fallback_used=fallback_used,
-            )
-
         url = f"{target.base_url.rstrip('/')}/chat/completions"
         headers = _build_headers(target.api_key)
         try:
@@ -406,17 +577,26 @@ async def forward_chat_completion(
                 resp = await client.post(url, headers=headers, json=request_body)
         except httpx.HTTPError as exc:
             last_error_status = 502
-            attempt_errors.append(f"{target.provider}/{target.upstream_model}: network error ({exc})")
+            attempt_errors.append(
+                f"{target.provider}/{target.upstream_model}: network error ({sanitize_error_message(str(exc))})"
+            )
             continue
 
-        # Retry next provider in fallback chain on model_not_found (404), rate-limit (429), or server errors (5xx)
         if resp.status_code in (404, 429) or resp.status_code >= 500:
             last_error_status = resp.status_code
-            attempt_errors.append(f"{target.provider}/{target.upstream_model} ({resp.status_code}): {resp.text[:200]}")
+            attempt_errors.append(
+                f"{target.provider}/{target.upstream_model} ({resp.status_code}): "
+                f"{sanitize_error_message(resp.text[:200])}"
+            )
             continue
 
         if resp.status_code >= 400:
-            raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            if reserved_usd > 0:
+                settle_budget_reservation(workspace_id, reserved_usd, 0.0)
+            raise HTTPException(
+                status_code=resp.status_code,
+                detail=sanitize_error_message(resp.text),
+            )
 
         data = resp.json()
         usage = data.get("usage") or {}
@@ -428,7 +608,11 @@ async def forward_chat_completion(
         fast_cost = estimate_cost(settings.downgrade_model, in_tok, out_tok, cached_tok)
         avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if in_tok <= 600 else 0.0
 
-        add_spend(workspace_id, actual_cost)
+        if reserved_usd > 0:
+            settle_budget_reservation(workspace_id, reserved_usd, actual_cost)
+        else:
+            add_spend(workspace_id, actual_cost)
+        add_tokens(workspace_id, in_tok + out_tok)
         set_cached(workspace_id, requested_model, messages, data)
         record_audit_event(
             workspace_id,
@@ -451,20 +635,23 @@ async def forward_chat_completion(
             }
         )
 
-        # Attach non-breaking control-plane metadata for debugging/observability
         data.setdefault("control_plane", {})
         data["control_plane"].update(
             {
                 "provider": target.provider,
                 "model_used": target.requested_model,
+                "unknown_model": unknown_model,
                 "auto_downgraded": auto_downgraded,
                 "fallback_used": fallback_used,
+                "override_used": bool(active_override),
                 "pii_findings": pii_findings,
                 "cost_usd": actual_cost,
             }
         )
         return data
 
+    if reserved_usd > 0:
+        settle_budget_reservation(workspace_id, reserved_usd, 0.0)
     raise HTTPException(
         status_code=last_error_status,
         detail=" | ".join(attempt_errors) if attempt_errors else "All configured AI providers failed",

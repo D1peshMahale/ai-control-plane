@@ -3,10 +3,12 @@ from app.config import get_settings
 
 # (label, compiled_regex, replacement)
 SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
-    ("anthropic_api_key", re.compile(r"sk-ant-[A-Za-z0-9\-]{20,}"), "[API_KEY_HIDDEN]"),
-    ("openai_api_key", re.compile(r"sk-[A-Za-z0-9]{20,}"), "[API_KEY_HIDDEN]"),
-    ("groq_api_key", re.compile(r"gsk_[A-Za-z0-9]{20,}"), "[API_KEY_HIDDEN]"),
-    ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}"), "[AWS_KEY_HIDDEN]"),
+    ("anthropic_api_key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
+    ("openai_api_key", re.compile(r"sk-(?:proj-|svcacct-|live-|test-)?[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
+    ("google_api_key", re.compile(r"AIza[0-9A-Za-z\-_]{30,}"), "[API_KEY_HIDDEN]"),
+    ("groq_api_key", re.compile(r"gsk_[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
+    ("github_token", re.compile(r"(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})"), "[TOKEN_HIDDEN]"),
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[AWS_KEY_HIDDEN]"),
     (
         "generic_secret",
         re.compile(
@@ -15,17 +17,32 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
         r"\1=[SECRET_HIDDEN]",
     ),
     ("bearer_token", re.compile(r"Bearer\s+[A-Za-z0-9\-\._~\+/]+=*"), "Bearer [TOKEN_HIDDEN]"),
-    # Global + India DPDP PII patterns
+    # Global + tightened India DPDP PII patterns
     ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[EMAIL_HIDDEN]"),
     ("indian_pan", re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"), "[PAN_HIDDEN]"),
-    ("indian_aadhaar", re.compile(r"\b[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\b"), "[AADHAAR_HIDDEN]"),
-    ("indian_phone", re.compile(r"(?:\+91[\s-]?|0)?[6-9][0-9]{9}\b"), "[PHONE_HIDDEN]"),
+    # Aadhaar: 12 digits starting 2-9, requiring clean boundaries; formatted 4-4-4 or preceded by aadhaar/uid keyword
+    (
+        "indian_aadhaar",
+        re.compile(
+            r"(?i)(?:(?<=aadhaar[:\s#-])|(?<=aadhar[:\s#-])|(?<=uid[:\s#-]))\s*(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)"
+            r"|(?<!\d)[2-9]\d{3}[\s-]\d{4}[\s-]\d{4}(?!\d)"
+        ),
+        "[AADHAAR_HIDDEN]",
+    ),
+    # Indian mobile: strict non-digit boundaries so 12+ digit order IDs or timestamps do not false-match
+    (
+        "indian_phone",
+        re.compile(r"(?<!\d)(?:\+91[\s-]?|0)?[6-9]\d{9}(?!\d)"),
+        "[PHONE_HIDDEN]",
+    ),
 ]
+
+UNINSPECTABLE_CONTENT_TYPES = {"image_url", "input_audio", "file", "document", "image"}
 
 
 def inspect_and_scrub(text: str, mode: str | None = None) -> tuple[str, list[str]]:
     """
-    Detect and optionally scrub secrets & PII.
+    Detect and optionally scrub secrets, India DPDP PII, and custom company keywords.
     - mode == 'monitor': detects findings without modifying text.
     - mode in ('redact', 'enforce'): masks matched secrets & PII.
     """
@@ -43,9 +60,102 @@ def inspect_and_scrub(text: str, mode: str | None = None) -> tuple[str, list[str
             if active_mode != "monitor":
                 result = pattern.sub(replacement, result)
 
+    # Company-specific confidential keywords, project names & document labels
+    for kw in settings.get_custom_keywords():
+        kw_pattern = re.compile(rf"(?i)(?<!\w){re.escape(kw)}(?!\w)")
+        if kw_pattern.search(result):
+            if "custom_keyword" not in findings:
+                findings.append("custom_keyword")
+            if active_mode != "monitor":
+                result = kw_pattern.sub("[CONFIDENTIAL_HIDDEN]", result)
+
     return result, findings
 
 
 def scrub_secrets(text: str) -> str:
     cleaned, _ = inspect_and_scrub(text, mode="redact")
     return cleaned
+
+
+def sanitize_error_message(text: str) -> str:
+    """Always mask any API keys, tokens, or secrets before returning or logging error text."""
+    if not text:
+        return ""
+    cleaned, _ = inspect_and_scrub(str(text), mode="redact")
+    return cleaned[:400]
+
+
+def inspect_and_scrub_messages(
+    messages: list[dict], mode: str
+) -> tuple[list[dict], list[str], list[str]]:
+    """
+    Recursively inspect and scrub every outgoing text field in messages:
+    - Plain string `content`
+    - Multimodal list `content` (e.g. [{"type": "text", "text": "..."}])
+    - `tool_calls` function arguments and legacy `function_call` arguments
+    Also returns a list of uninspectable media part types (e.g. image_url, file).
+    """
+    cleaned: list[dict] = []
+    all_findings: list[str] = []
+    uninspectable: list[str] = []
+
+    for msg in messages:
+        item = dict(msg)
+        content = item.get("content")
+
+        if isinstance(content, str):
+            scrubbed, findings = inspect_and_scrub(content, mode=mode)
+            item["content"] = scrubbed
+            all_findings.extend(findings)
+        elif isinstance(content, list):
+            new_parts = []
+            for part in content:
+                if isinstance(part, dict):
+                    part_copy = dict(part)
+                    part_type = str(part_copy.get("type", "")).lower()
+                    if part_type in UNINSPECTABLE_CONTENT_TYPES or "image_url" in part_copy:
+                        uninspectable.append(part_type or "image_url")
+                    if isinstance(part_copy.get("text"), str):
+                        scrubbed, findings = inspect_and_scrub(part_copy["text"], mode=mode)
+                        part_copy["text"] = scrubbed
+                        all_findings.extend(findings)
+                    new_parts.append(part_copy)
+                elif isinstance(part, str):
+                    scrubbed, findings = inspect_and_scrub(part, mode=mode)
+                    new_parts.append(scrubbed)
+                    all_findings.extend(findings)
+                else:
+                    new_parts.append(part)
+            item["content"] = new_parts
+
+        # Scan tool_calls arguments
+        if isinstance(item.get("tool_calls"), list):
+            new_tcs = []
+            for tc in item["tool_calls"]:
+                if isinstance(tc, dict):
+                    tc_copy = dict(tc)
+                    fn = tc_copy.get("function")
+                    if isinstance(fn, dict):
+                        fn_copy = dict(fn)
+                        if isinstance(fn_copy.get("arguments"), str):
+                            scrubbed, findings = inspect_and_scrub(fn_copy["arguments"], mode=mode)
+                            fn_copy["arguments"] = scrubbed
+                            all_findings.extend(findings)
+                        tc_copy["function"] = fn_copy
+                    new_tcs.append(tc_copy)
+                else:
+                    new_tcs.append(tc)
+            item["tool_calls"] = new_tcs
+
+        # Scan legacy function_call arguments
+        if isinstance(item.get("function_call"), dict):
+            fc_copy = dict(item["function_call"])
+            if isinstance(fc_copy.get("arguments"), str):
+                scrubbed, findings = inspect_and_scrub(fc_copy["arguments"], mode=mode)
+                fc_copy["arguments"] = scrubbed
+                all_findings.extend(findings)
+            item["function_call"] = fc_copy
+
+        cleaned.append(item)
+
+    return cleaned, all_findings, uninspectable
