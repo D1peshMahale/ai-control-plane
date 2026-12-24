@@ -1,25 +1,56 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="aurora">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DHM Intelligence — AI Control Plane</title>
   <style>
-    :root, [data-theme="aurora"] {
-      --bg: #050814;
-      --rail: rgba(9, 13, 28, 0.92);
-      --surface: rgba(15, 21, 42, 0.80);
-      --surface-solid: #10172e;
-      --surface-elevated: #172140;
+    :root, [data-theme="dark"] {
+      --bg: #07080b;
+      --rail: rgba(11, 13, 18, 0.95);
+      --surface: rgba(17, 19, 26, 0.90);
+      --surface-solid: #12141c;
+      --surface-elevated: #191c27;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(16, 185, 129, 0.34);
+      --text: #f4f5f8;
+      --muted: #9096a6;
+      --dim: #5e6473;
+      --accent: #10b981;
+      --accent-2: #06b6d4;
+      --accent-grad: linear-gradient(135deg, #10b981, #059669 55%, #0ea5e9);
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.15);
+      --teal: #2dd4bf;
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #f43f5e;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --indigo: #818cf8;
+      --indigo-soft: rgba(129, 140, 248, 0.16);
+      --mesh-1: rgba(16, 185, 129, 0.10);
+      --mesh-2: rgba(99, 102, 241, 0.09);
+      --mesh-3: rgba(6, 182, 212, 0.06);
+      --code-bg: #06070a;
+      --code-fg: #6ee7b7;
+    }
+
+    [data-theme="aurora"] {
+      --bg: #060813;
+      --rail: rgba(10, 13, 26, 0.94);
+      --surface: rgba(16, 21, 38, 0.86);
+      --surface-solid: #11172b;
+      --surface-elevated: #18213d;
       --border: rgba(148, 163, 255, 0.13);
-      --border-strong: rgba(56, 189, 248, 0.32);
+      --border-strong: rgba(56, 189, 248, 0.34);
       --text: #f1f5ff;
       --muted: #94a3c8;
       --dim: #64749c;
       --accent: #06b6d4;
       --accent-2: #8b5cf6;
       --accent-grad: linear-gradient(135deg, #06b6d4, #6366f1 55%, #a855f7);
-      --accent-soft: rgba(6, 182, 212, 0.16);
+      --accent-soft: rgba(6, 182, 212, 0.15);
       --emerald: #10b981;
       --emerald-soft: rgba(16, 185, 129, 0.16);
       --teal: #2dd4bf;
@@ -29,9 +60,9 @@
       --rose-soft: rgba(244, 63, 94, 0.17);
       --indigo: #818cf8;
       --indigo-soft: rgba(129, 140, 248, 0.18);
-      --mesh-1: rgba(6, 182, 212, 0.18);
-      --mesh-2: rgba(139, 92, 246, 0.18);
-      --mesh-3: rgba(16, 185, 129, 0.12);
+      --mesh-1: rgba(6, 182, 212, 0.14);
+      --mesh-2: rgba(139, 92, 246, 0.14);
+      --mesh-3: rgba(16, 185, 129, 0.09);
       --code-bg: #050812;
       --code-fg: #67e8f9;
     }
@@ -39,9 +70,9 @@
     [data-theme="solaris"] {
       --bg: #0c0806;
       --rail: rgba(20, 13, 10, 0.94);
-      --surface: rgba(30, 19, 15, 0.84);
-      --surface-solid: #1f1410;
-      --surface-elevated: #2b1b15;
+      --surface: rgba(28, 18, 14, 0.88);
+      --surface-solid: #1d130f;
+      --surface-elevated: #291a14;
       --border: rgba(251, 146, 60, 0.14);
       --border-strong: rgba(251, 146, 60, 0.36);
       --text: #fff7ed;
@@ -50,7 +81,7 @@
       --accent: #f97316;
       --accent-2: #ec4899;
       --accent-grad: linear-gradient(135deg, #fbbf24, #f97316 55%, #ec4899);
-      --accent-soft: rgba(249, 115, 22, 0.17);
+      --accent-soft: rgba(249, 115, 22, 0.16);
       --emerald: #34d399;
       --emerald-soft: rgba(52, 211, 153, 0.16);
       --teal: #fbbf24;
@@ -60,42 +91,11 @@
       --rose-soft: rgba(251, 113, 133, 0.18);
       --indigo: #f472b6;
       --indigo-soft: rgba(244, 114, 182, 0.18);
-      --mesh-1: rgba(249, 115, 22, 0.19);
-      --mesh-2: rgba(236, 72, 153, 0.16);
-      --mesh-3: rgba(251, 191, 36, 0.11);
+      --mesh-1: rgba(249, 115, 22, 0.15);
+      --mesh-2: rgba(236, 72, 153, 0.12);
+      --mesh-3: rgba(251, 191, 36, 0.08);
       --code-bg: #110a07;
       --code-fg: #fed7aa;
-    }
-
-    [data-theme="arctic"] {
-      --bg: #f3f6fc;
-      --rail: rgba(255, 255, 255, 0.92);
-      --surface: rgba(255, 255, 255, 0.92);
-      --surface-solid: #ffffff;
-      --surface-elevated: #eef2ff;
-      --border: rgba(15, 23, 42, 0.09);
-      --border-strong: rgba(79, 70, 229, 0.30);
-      --text: #0f172a;
-      --muted: #475569;
-      --dim: #94a3b8;
-      --accent: #4f46e5;
-      --accent-2: #06b6d4;
-      --accent-grad: linear-gradient(135deg, #4f46e5, #0ea5e9);
-      --accent-soft: rgba(79, 70, 229, 0.11);
-      --emerald: #059669;
-      --emerald-soft: rgba(5, 150, 105, 0.12);
-      --teal: #0d9488;
-      --amber: #d97706;
-      --amber-soft: rgba(217, 119, 6, 0.13);
-      --rose: #e11d48;
-      --rose-soft: rgba(225, 29, 72, 0.12);
-      --indigo: #4f46e5;
-      --indigo-soft: rgba(79, 70, 229, 0.12);
-      --mesh-1: rgba(79, 70, 229, 0.10);
-      --mesh-2: rgba(6, 182, 212, 0.12);
-      --mesh-3: rgba(16, 185, 129, 0.08);
-      --code-bg: #0f172a;
-      --code-fg: #7dd3fc;
     }
 
     * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -607,15 +607,15 @@
       </div>
 
       <div class="rail-footer">
-        <div class="theme-row" role="group" aria-label="Color Theme">
-          <button class="theme-btn active" id="th-aurora" onclick="setTheme('aurora')">
+        <div class="theme-row" role="group" aria-label="Dark Accent Theme">
+          <button class="theme-btn active" id="th-dark" onclick="setTheme('dark')">
+            <span class="swatch" style="background:linear-gradient(135deg,#10b981,#0ea5e9)"></span>Dark
+          </button>
+          <button class="theme-btn" id="th-aurora" onclick="setTheme('aurora')">
             <span class="swatch" style="background:linear-gradient(135deg,#06b6d4,#8b5cf6)"></span>Aurora
           </button>
           <button class="theme-btn" id="th-solaris" onclick="setTheme('solaris')">
             <span class="swatch" style="background:linear-gradient(135deg,#fbbf24,#ec4899)"></span>Solaris
-          </button>
-          <button class="theme-btn" id="th-arctic" onclick="setTheme('arctic')">
-            <span class="swatch" style="background:linear-gradient(135deg,#4f46e5,#38bdf8)"></span>Arctic
           </button>
         </div>
         <div id="healthPill" class="live-pill">
@@ -658,7 +658,7 @@
         <div class="demo-strip">
           <div>
             <div class="demo-strip-title">Interactive Live Demo Mode</div>
-            <div class="demo-strip-sub">Fire a 3-request burst (clean prompt + PAN leak + sk-proj key leak) and watch metrics, sparkline, and compliance logs update live.</div>
+            <div class="demo-strip-sub">Fire a 3-request burst (clean prompt + PAN leak + sk-proj key leak) and watch metrics, Live Event Feed, and Compliance Logs update live.</div>
           </div>
           <button id="demoBurstBtn" class="btn btn-primary" onclick="runLiveDemoBurst()">Run Live Demo Burst</button>
         </div>
@@ -716,11 +716,10 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Live Traffic &amp; Shield Pulse</div>
-              <span class="kpi-meta" id="sparkSummary">Live telemetry</span>
+              <div class="card-title">Live Event Feed</div>
+              <span class="kpi-meta" id="sparkSummary">Real-time telemetry</span>
             </div>
-            <div class="spark-wrap" id="sparkChart" aria-label="Live activity chart"></div>
-            <div class="activity-list" id="activityFeed">
+            <div class="activity-list" id="activityFeed" style="max-height:280px;">
               <div class="act-row">
                 <div class="act-left"><span class="act-dot" style="background:var(--accent)"></span><span>Control Plane v0.4.0 initialized &amp; ready</span></div>
                 <span class="act-time">Now</span>
@@ -999,14 +998,12 @@
       compliance: { title: 'Compliance Logs', sub: 'Filter and export metadata-only privacy and override audit trails (zero raw PII stored).' },
       admin: { title: 'Admin Access', sub: 'Manage server admin authentication, expiring manager overrides, kill switch, and SDK setup.' },
     };
-    const THEMES = ['aurora', 'solaris', 'arctic'];
+    const THEMES = ['dark', 'aurora', 'solaris'];
 
     let latestAudit = null;
     let currency = 'INR';
     let lastAuditRaw = '';
     let activePage = 'overview';
-    let sparkHistory = [18, 32, 26, 44, 38, 52, 30, 48, 60, 42, 55, 36];
-    let sparkColors = sparkHistory.map(() => 'ok');
     const DAILY_BUDGET_USD = 10.0;
 
     function showToast(msg, color = 'var(--accent)') {
@@ -1024,7 +1021,7 @@
     }
 
     function setTheme(theme, silent = false) {
-      if (!THEMES.includes(theme)) theme = 'aurora';
+      if (!THEMES.includes(theme)) theme = 'dark';
       document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('dhm_theme', theme);
       THEMES.forEach(t => {
@@ -1034,22 +1031,7 @@
       if (!silent) showToast(`Theme switched to ${theme.charAt(0).toUpperCase() + theme.slice(1)}`, 'var(--accent)');
     }
 
-    function renderSparkline() {
-      const wrap = document.getElementById('sparkChart');
-      if (!wrap) return;
-      wrap.innerHTML = sparkHistory.map((v, i) => {
-        const cls = sparkColors[i] === 'warn' ? 'warn' : sparkColors[i] === 'danger' ? 'danger' : '';
-        return `<div class="spark-bar ${cls}" style="height:${Math.max(12, Math.min(100, v))}%" title="Pulse ${i + 1}"></div>`;
-      }).join('');
-    }
-
-    function pushSpark(val, kind = 'ok') {
-      sparkHistory.shift();
-      sparkHistory.push(val);
-      sparkColors.shift();
-      sparkColors.push(kind);
-      renderSparkline();
-    }
+    function pushSpark() {}
 
     function fmtInr(val) {
       return '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1586,15 +1568,15 @@
       const idx = parseInt(e.key, 10);
       if (idx >= 1 && idx <= 6) navigateTo(pages[idx - 1]);
       if (e.key.toLowerCase() === 't') {
-        const cur = document.documentElement.getAttribute('data-theme') || 'aurora';
+        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
         setTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
       }
       if (e.key.toLowerCase() === 'r') loadDashboard(true);
     });
 
-    // Boot
-    setTheme(localStorage.getItem('dhm_theme') || 'aurora', true);
-    renderSparkline();
+    // Boot (force clean Dark Theme by default)
+    const savedTheme = localStorage.getItem('dhm_theme');
+    setTheme(savedTheme && THEMES.includes(savedTheme) ? savedTheme : 'dark', true);
     const initialHash = (window.location.hash || '#overview').replace('#', '');
     navigateTo(PAGE_META[initialHash] ? initialHash : 'overview');
     updateAdminBadges();
