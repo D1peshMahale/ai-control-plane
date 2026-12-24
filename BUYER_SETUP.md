@@ -7,9 +7,16 @@ Everything runs **100% inside your own server or VPC**—your prompts, customer 
 
 ---
 
-## Step 1: Clone & Launch (2 minutes)
+## Step 1: 1-Command Launch (Fastest)
 
-On your Linux VPS, AWS EC2, GCP, Azure, or staging server, clone the `D1peshMahale/ai-control-plane` repository and move into it:
+Clone `D1peshMahale/ai-control-plane`, enter the folder, and run **one command**:
+
+- **Windows (PowerShell):** `.\install.ps1`
+- **Mac / Linux (Terminal):** `bash install.sh`
+
+The installer automatically asks for your local API key (saved privately in `.env` in safe `monitor` mode), detects Docker or Python, and starts DHM Intelligence on `http://localhost:8000/dashboard/`.
+
+### Or Manual Docker Setup
 
 ```bash
 cd ai-control-plane
