@@ -5,122 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DHM Intelligence — AI Control Plane</title>
   <style>
-    :root, [data-theme="dark"] {
-      --bg: #07080b;
-      --rail: rgba(11, 13, 18, 0.95);
-      --surface: rgba(17, 19, 26, 0.90);
-      --surface-solid: #12141c;
-      --surface-elevated: #191c27;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(16, 185, 129, 0.34);
-      --text: #f4f5f8;
-      --muted: #9096a6;
-      --dim: #5e6473;
-      --accent: #10b981;
-      --accent-2: #06b6d4;
-      --accent-grad: linear-gradient(135deg, #10b981, #059669 55%, #0ea5e9);
-      --accent-soft: rgba(16, 185, 129, 0.14);
-      --emerald: #10b981;
-      --emerald-soft: rgba(16, 185, 129, 0.15);
-      --teal: #2dd4bf;
+    :root {
+      --bg: #090a0d;
+      --rail: #0d0f14;
+      --surface: #12151c;
+      --surface-solid: #151922;
+      --surface-elevated: #1c212e;
+      --border: #222734;
+      --border-strong: #323a4d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --dim: #6b7280;
+      --accent: #3b82f6;
+      --accent-2: #2563eb;
+      --accent-grad: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --emerald: #22c55e;
+      --emerald-soft: rgba(34, 197, 94, 0.13);
+      --teal: #14b8a6;
       --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.16);
-      --rose: #f43f5e;
-      --rose-soft: rgba(244, 63, 94, 0.16);
-      --indigo: #818cf8;
-      --indigo-soft: rgba(129, 140, 248, 0.16);
-      --mesh-1: rgba(16, 185, 129, 0.10);
-      --mesh-2: rgba(99, 102, 241, 0.09);
-      --mesh-3: rgba(6, 182, 212, 0.06);
-      --code-bg: #06070a;
-      --code-fg: #6ee7b7;
-    }
-
-    [data-theme="aurora"] {
-      --bg: #060813;
-      --rail: rgba(10, 13, 26, 0.94);
-      --surface: rgba(16, 21, 38, 0.86);
-      --surface-solid: #11172b;
-      --surface-elevated: #18213d;
-      --border: rgba(148, 163, 255, 0.13);
-      --border-strong: rgba(56, 189, 248, 0.34);
-      --text: #f1f5ff;
-      --muted: #94a3c8;
-      --dim: #64749c;
-      --accent: #06b6d4;
-      --accent-2: #8b5cf6;
-      --accent-grad: linear-gradient(135deg, #06b6d4, #6366f1 55%, #a855f7);
-      --accent-soft: rgba(6, 182, 212, 0.15);
-      --emerald: #10b981;
-      --emerald-soft: rgba(16, 185, 129, 0.16);
-      --teal: #2dd4bf;
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.17);
-      --rose: #f43f5e;
-      --rose-soft: rgba(244, 63, 94, 0.17);
-      --indigo: #818cf8;
-      --indigo-soft: rgba(129, 140, 248, 0.18);
-      --mesh-1: rgba(6, 182, 212, 0.14);
-      --mesh-2: rgba(139, 92, 246, 0.14);
-      --mesh-3: rgba(16, 185, 129, 0.09);
-      --code-bg: #050812;
-      --code-fg: #67e8f9;
-    }
-
-    [data-theme="solaris"] {
-      --bg: #0c0806;
-      --rail: rgba(20, 13, 10, 0.94);
-      --surface: rgba(28, 18, 14, 0.88);
-      --surface-solid: #1d130f;
-      --surface-elevated: #291a14;
-      --border: rgba(251, 146, 60, 0.14);
-      --border-strong: rgba(251, 146, 60, 0.36);
-      --text: #fff7ed;
-      --muted: #c8a894;
-      --dim: #8a6c5a;
-      --accent: #f97316;
-      --accent-2: #ec4899;
-      --accent-grad: linear-gradient(135deg, #fbbf24, #f97316 55%, #ec4899);
-      --accent-soft: rgba(249, 115, 22, 0.16);
-      --emerald: #34d399;
-      --emerald-soft: rgba(52, 211, 153, 0.16);
-      --teal: #fbbf24;
-      --amber: #fbbf24;
-      --amber-soft: rgba(251, 191, 36, 0.18);
-      --rose: #fb7185;
-      --rose-soft: rgba(251, 113, 133, 0.18);
-      --indigo: #f472b6;
-      --indigo-soft: rgba(244, 114, 182, 0.18);
-      --mesh-1: rgba(249, 115, 22, 0.15);
-      --mesh-2: rgba(236, 72, 153, 0.12);
-      --mesh-3: rgba(251, 191, 36, 0.08);
-      --code-bg: #110a07;
-      --code-fg: #fed7aa;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --rose: #ef4444;
+      --rose-soft: rgba(239, 68, 68, 0.14);
+      --indigo: #60a5fa;
+      --indigo-soft: rgba(59, 130, 246, 0.14);
+      --code-bg: #0b0d12;
+      --code-fg: #93c5fd;
     }
 
     * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body {
       margin: 0; padding: 0; background: var(--bg); color: var(--text);
-      min-height: 100vh; overflow-x: hidden; transition: background 0.3s ease, color 0.3s ease;
+      min-height: 100vh; overflow-x: hidden;
     }
 
-    /* Animated Aurora Mesh Background */
+    /* Subtle precision architectural dot grid — no neon blobs */
     body::before {
       content: "";
       position: fixed;
-      inset: -15%;
-      background-image:
-        radial-gradient(620px circle at 82% 14%, var(--mesh-1), transparent 58%),
-        radial-gradient(680px circle at 18% 86%, var(--mesh-2), transparent 58%),
-        radial-gradient(500px circle at 52% 48%, var(--mesh-3), transparent 60%);
-      animation: auroraFloat 18s ease-in-out infinite alternate;
+      inset: 0;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
       pointer-events: none;
       z-index: 0;
-    }
-    @keyframes auroraFloat {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      50% { transform: translate3d(-2%, 1.5%, 0) scale(1.04); }
-      100% { transform: translate3d(2%, -1.5%, 0) scale(1.02); }
     }
 
     .app-shell {
@@ -150,11 +77,11 @@
       padding: 2px 8px 18px; border-bottom: 1px solid var(--border); margin-bottom: 12px;
     }
     .brand-mark {
-      width: 38px; height: 38px; border-radius: 11px;
-      background: var(--accent-grad);
-      box-shadow: 0 8px 24px -6px var(--accent);
+      width: 36px; height: 36px; border-radius: 9px;
+      background: #1d4ed8;
+      border: 1px solid rgba(147, 197, 253, 0.25);
       display: grid; place-items: center;
-      color: #ffffff; font-weight: 800; font-size: 0.94rem; letter-spacing: -0.03em; flex-shrink: 0;
+      color: #ffffff; font-weight: 800; font-size: 0.9rem; letter-spacing: -0.03em; flex-shrink: 0;
     }
     .brand-name { font-size: 0.98rem; font-weight: 750; letter-spacing: -0.02em; }
     .brand-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
@@ -179,11 +106,11 @@
       transition: all 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .nav-left { display: flex; align-items: center; gap: 10px; }
-    .nav-item:hover { color: var(--text); background: var(--accent-soft); transform: translateX(2px); }
+    .nav-item:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
     .nav-item.active {
       color: #ffffff;
-      background: var(--accent-grad);
-      box-shadow: 0 8px 22px -10px var(--accent);
+      background: rgba(59, 130, 246, 0.16);
+      border-color: rgba(59, 130, 246, 0.35);
       font-weight: 650;
     }
     .nav-icon { width: 16px; height: 16px; opacity: 0.92; flex-shrink: 0; }
@@ -607,17 +534,6 @@
       </div>
 
       <div class="rail-footer">
-        <div class="theme-row" role="group" aria-label="Dark Accent Theme">
-          <button class="theme-btn active" id="th-dark" onclick="setTheme('dark')">
-            <span class="swatch" style="background:linear-gradient(135deg,#10b981,#0ea5e9)"></span>Dark
-          </button>
-          <button class="theme-btn" id="th-aurora" onclick="setTheme('aurora')">
-            <span class="swatch" style="background:linear-gradient(135deg,#06b6d4,#8b5cf6)"></span>Aurora
-          </button>
-          <button class="theme-btn" id="th-solaris" onclick="setTheme('solaris')">
-            <span class="swatch" style="background:linear-gradient(135deg,#fbbf24,#ec4899)"></span>Solaris
-          </button>
-        </div>
         <div id="healthPill" class="live-pill">
           <span id="healthText">Gateway Protected</span>
           <span class="pulse-dot"></span>
@@ -732,7 +648,7 @@
               <div class="card-title">Workspace Controls</div>
               <span class="status-chip" id="ovModeChip">ENFORCE</span>
             </div>
-            <div class="card-hint">Instant controls for the active workspace. Press keys <strong>1–6</strong> to jump between pages or <strong>T</strong> to switch color themes.</div>
+            <div class="card-hint">Instant controls for the active workspace. Press keys <strong>1–6</strong> to switch pages or <strong>R</strong> to refresh telemetry.</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
               <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
               <button class="btn btn-amber" onclick="navigateTo('admin')">Manager Override</button>
