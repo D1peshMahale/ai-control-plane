@@ -1071,16 +1071,33 @@
       } catch (e) { console.error(e); }
     }
 
+    function markOffline() {
+      const pill = document.getElementById('healthPill');
+      const healthText = document.getElementById('healthText');
+      if (pill) pill.className = 'live-pill paused';
+      if (healthText) {
+        healthText.textContent = window.location.protocol === 'file:'
+          ? 'Local File (Start Server)'
+          : 'Server Offline / Waking Up';
+      }
+    }
+
     async function toggleKillSwitch() {
       const ws = getWorkspaceId();
       const pausing = !(latestAudit && latestAudit.paused);
-      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, {
-        method: 'POST',
-        headers: adminHeaders(),
-      });
-      if (res.status === 401) { navigateTo('admin'); return; }
-      pushEvent(pausing ? `Emergency Kill Switch activated (${ws})` : `Workspace resumed (${ws})`, pausing ? 'var(--rose)' : 'var(--emerald)');
-      await loadDashboard();
+      try {
+        const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, {
+          method: 'POST',
+          headers: adminHeaders(),
+        });
+        if (res.status === 401) { navigateTo('admin'); return; }
+        if (!res.ok) { pushEvent(`Kill Switch failed (HTTP ${res.status})`, 'var(--rose)'); return; }
+        pushEvent(pausing ? `Emergency Kill Switch activated (${ws})` : `Workspace resumed (${ws})`, pausing ? 'var(--rose)' : 'var(--emerald)');
+        await loadDashboard();
+      } catch (e) {
+        markOffline();
+        pushEvent('Cannot reach backend server — open via live server URL or localhost:8000', 'var(--rose)');
+      }
     }
 
     async function submitOverride() {
@@ -1249,10 +1266,14 @@
       try {
         const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`, { headers: adminHeaders() });
         if (res.status === 401) { navigateTo('admin'); return; }
+        if (!res.ok) { markOffline(); return; }
         latestAudit = await res.json();
         renderAudit();
         await Promise.all([loadOverrideStatus(), loadComplianceLogs()]);
-      } catch (e) { console.error(e); }
+      } catch (e) {
+        console.error(e);
+        markOffline();
+      }
     }
 
     // Initialize route from URL hash
