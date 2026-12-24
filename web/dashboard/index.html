@@ -179,6 +179,49 @@
       background: linear-gradient(135deg, #f43f5e, #e11d48);
       color: #fff; border: none; box-shadow: 0 6px 20px -6px rgba(244, 63, 94, 0.55);
     }
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .btn-amber:hover { background: rgba(245, 158, 11, 0.24); border-color: rgba(245, 158, 11, 0.55); }
+    .ver-pill {
+      display: inline-block; margin-top: 4px; font-size: 0.65rem; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28);
+    }
+    .override-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 16px; border-radius: 12px; margin-bottom: 16px;
+      background: rgba(245, 158, 11, 0.11); border: 1px solid rgba(245, 158, 11, 0.32);
+      color: #fde68a; font-size: 0.82rem;
+    }
+    .override-banner.show { display: flex; }
+    .audit-section { margin-top: 18px; }
+    .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .filter-select, .field-input {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; outline: none;
+    }
+    .field-input { width: 100%; padding: 9px 11px; margin-bottom: 10px; }
+    .field-label { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .log-table-wrap { overflow-x: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; }
+    .log-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .log-table th {
+      text-align: left; padding: 10px 12px; font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid var(--border);
+    }
+    .log-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .log-table tr:last-child td { border-bottom: none; }
+    .tag-pill {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+      margin-right: 4px; background: rgba(245, 158, 11, 0.15); color: #fcd34d;
+    }
+    .act-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+    .act-badge.redacted { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .act-badge.blocked { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+    .act-badge.override { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
+    .act-badge.clean { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
 
     /* Glass Cards */
     .card {
@@ -350,6 +393,7 @@
           <div>
             <div class="brand-name">DHM Intelligence</div>
             <div class="brand-tag">AI Control Plane</div>
+            <span class="ver-pill">v0.4.0 Enterprise</span>
           </div>
         </div>
 
@@ -370,6 +414,10 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           Protection Rules
         </a>
+        <a class="nav-item" href="#compliance" onclick="setActiveNav(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Compliance Logs
+        </a>
 
         <div class="ws-box">
           <label for="wsSelect">Active Workspace</label>
@@ -382,6 +430,9 @@
       </div>
 
       <div class="rail-footer">
+        <button class="btn" style="width:100%;justify-content:center" onclick="openAdminModal()" id="adminAuthBtn">
+          Admin Token
+        </button>
         <button class="btn" style="width:100%;justify-content:center" onclick="openSdkModal()">
           &lt;/&gt; Connect 1-Line SDK
         </button>
@@ -409,9 +460,16 @@
             <button id="curInr" class="active" onclick="setCurrency('INR')">₹ INR</button>
             <button id="curUsd" onclick="setCurrency('USD')">$ USD</button>
           </div>
+          <button class="btn btn-amber" onclick="openOverrideModal()">Manager Override</button>
           <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
           <button class="btn" onclick="loadDashboard()">Refresh</button>
         </div>
+      </div>
+
+      <!-- Active Manager Override Banner -->
+      <div id="overrideBanner" class="override-banner">
+        <span id="overrideBannerText">Manager Override active</span>
+        <span class="act-badge override">Logged &amp; Expiring</span>
       </div>
 
       <!-- Hero KPIs + Animated Budget Utilization Ring -->
@@ -460,8 +518,9 @@
           <div class="card-hint">Send a sample prompt to see instant caching, secret masking, and kill-switch enforcement.</div>
           <div class="chip-row">
             <button class="chip" onclick="setPreset('normal')">Standard Prompt</button>
-            <button class="chip" onclick="setPreset('pii')">PAN & Phone Leak</button>
-            <button class="chip" onclick="setPreset('secret')">API Key Leak</button>
+            <button class="chip" onclick="setPreset('pii')">PAN &amp; Phone Leak</button>
+            <button class="chip" onclick="setPreset('secret')">sk-proj Key Leak</button>
+            <button class="chip" onclick="setPreset('order')">Safe 12-Digit Order ID</button>
           </div>
           <textarea id="promptInput">Explain how spend control protects AI teams in one sentence.</textarea>
           <button id="sendBtn" class="btn btn-emerald" onclick="sendTestPrompt()">Run Policy Test</button>
@@ -490,20 +549,28 @@
           </div>
           <div class="rules-grid">
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Spend Governor</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Auto-downgrades at 80% budget and enforces hard workspace caps.</div>
+              <div class="rule-top"><span class="rule-title">Spend &amp; Token Governor</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Atomic pre-call budget reservation, token caps, and 80% auto-downgrade.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Agent Circuit Breaker</span><span class="status-chip">Active</span></div>
               <div class="rule-desc">Stops high-velocity and repeating agent loops before bills spike.</div>
             </div>
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">DPDP & Secret Shield</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Masks PAN, Aadhaar, phone numbers, emails, and API keys locally.</div>
+              <div class="rule-top"><span class="rule-title">Recursive DPDP &amp; Secret Shield</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Scans text, lists, and tool calls for sk-proj-, PAN, Aadhaar, phones &amp; custom keywords.</div>
+            </div>
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Streaming Fallback &amp; Fail-Safe</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Validates SSE streams before headers and supports fail-closed security mode.</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Smart Response Cache</span><span class="status-chip">Active</span></div>
               <div class="rule-desc">Serves identical queries instantly at zero token cost.</div>
+            </div>
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Key Auth &amp; Rate Guard</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Server-derived team workspaces, per-key rate limits, and max payload caps.</div>
             </div>
           </div>
         </div>
@@ -515,10 +582,58 @@
           </div>
           <div class="activity-list" id="activityFeed">
             <div class="act-row">
-              <div class="act-left"><span class="act-dot" style="background:var(--emerald)"></span><span>Control Plane initialized & monitoring traffic</span></div>
+              <div class="act-left"><span class="act-dot" style="background:var(--emerald)"></span><span>Control Plane v0.4.0 initialized &amp; monitoring traffic</span></div>
               <span class="act-time">Now</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Compliance Audit Logs & CSV Export -->
+      <section class="card audit-section" id="compliance">
+        <div class="card-header" style="flex-wrap:wrap;">
+          <div>
+            <div class="card-title">Compliance Audit Logs</div>
+            <div class="card-hint" style="margin:3px 0 0;">Metadata-only audit trail (who sent what data type, when, and action taken — zero raw PII stored).</div>
+          </div>
+          <div class="filter-bar">
+            <select id="logActionFilter" class="filter-select" onchange="loadComplianceLogs()">
+              <option value="">All Actions</option>
+              <option value="redacted">Redacted</option>
+              <option value="blocked">Blocked</option>
+              <option value="monitored">Monitored</option>
+              <option value="override_granted">Override Granted</option>
+              <option value="override_used">Override Used</option>
+            </select>
+            <select id="logTypeFilter" class="filter-select" onchange="loadComplianceLogs()">
+              <option value="">All Data Types</option>
+              <option value="indian_pan">Indian PAN</option>
+              <option value="indian_aadhaar">Indian Aadhaar</option>
+              <option value="indian_phone">Indian Phone</option>
+              <option value="openai_api_key">API Key</option>
+              <option value="email_address">Email</option>
+              <option value="custom_keyword">Custom Keyword</option>
+            </select>
+            <button class="btn" onclick="loadComplianceLogs()">Refresh</button>
+            <button class="btn btn-emerald" onclick="exportLogsCsv()">Export CSV</button>
+          </div>
+        </div>
+        <div class="log-table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Workspace</th>
+                <th>Actor</th>
+                <th>Data Types</th>
+                <th>Action</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="complianceTableBody">
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px;">No compliance events yet — run a PAN or API Key test above to see live metadata logging.</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
     </main>
@@ -546,8 +661,50 @@ client = OpenAI(
     </div>
   </div>
 
+  <!-- Manager Override Modal -->
+  <div id="overrideModal" class="modal-bg" onclick="if(event.target===this) closeOverrideModal()">
+    <div class="modal">
+      <div class="card-header">
+        <div class="card-title">Grant Temporary Manager Override</div>
+        <button class="btn" style="padding:4px 10px" onclick="closeOverrideModal()">Close</button>
+      </div>
+      <div class="card-hint">Temporarily bypasses daily/monthly budget caps for urgent work. Every override is logged with manager ID, reason, and automatic expiration.</div>
+      <label class="field-label" for="ovrManager">Manager ID / Email</label>
+      <input id="ovrManager" class="field-input" type="text" value="manager@company.com" />
+      <label class="field-label" for="ovrReason">Business Reason</label>
+      <input id="ovrReason" class="field-input" type="text" value="Urgent client delivery — approved budget exception" />
+      <label class="field-label" for="ovrTtl">Auto-Expire After</label>
+      <select id="ovrTtl" class="field-input">
+        <option value="15">15 minutes</option>
+        <option value="30" selected>30 minutes</option>
+        <option value="60">60 minutes</option>
+      </select>
+      <button class="btn btn-amber" style="width:100%;justify-content:center;margin-top:4px;" onclick="submitOverride()">Activate Logged Override</button>
+    </div>
+  </div>
+
+  <!-- Admin Token Modal -->
+  <div id="adminModal" class="modal-bg" onclick="if(event.target===this) closeAdminModal()">
+    <div class="modal">
+      <div class="card-header">
+        <div class="card-title">Admin Authentication</div>
+        <button class="btn" style="padding:4px 10px" onclick="closeAdminModal()">Close</button>
+      </div>
+      <div class="card-hint">Required only if <code>ADMIN_TOKEN</code> is set in your server <code>.env</code>. Stored in your browser session and sent via <code>X-Admin-Token</code>.</div>
+      <label class="field-label" for="adminTokenInput">Admin Token</label>
+      <input id="adminTokenInput" class="field-input" type="password" placeholder="Leave blank for open demo mode" />
+      <button class="btn btn-emerald" style="width:100%;justify-content:center;" onclick="saveAdminToken()">Save Token &amp; Reload</button>
+    </div>
+  </div>
+
   <script>
     let latestAudit = null;
+    function adminHeaders(extra = {}) {
+      const tok = sessionStorage.getItem('dhm_admin_token') || '';
+      const h = { ...extra };
+      if (tok) h['X-Admin-Token'] = tok;
+      return h;
+    }
     let currency = 'INR';
     let lastAuditRaw = '';
     const DAILY_BUDGET_USD = 10.0;
@@ -619,7 +776,39 @@ client = OpenAI(
       const box = document.getElementById('promptInput');
       if (kind === 'normal') box.value = 'Explain how spend control protects AI teams in one sentence.';
       if (kind === 'pii') box.value = 'Summarize this customer: Name Rahul, PAN ABCDE1234F, Phone +91 9876543210.';
-      if (kind === 'secret') box.value = 'Check this config line: api_key=sk-1234567890abcdefghijklmnop';
+      if (kind === 'secret') box.value = 'Debug this key: sk-proj-AbCdEf1234567890GhIjKlMnOpQrStUv';
+      if (kind === 'order') box.value = 'Order ID 123456789012 was delivered today — confirm status in one line.';
+    }
+    function openOverrideModal() { document.getElementById('overrideModal').classList.add('open'); }
+    function closeOverrideModal() { document.getElementById('overrideModal').classList.remove('open'); }
+    function openAdminModal() {
+      document.getElementById('adminTokenInput').value = sessionStorage.getItem('dhm_admin_token') || '';
+      document.getElementById('adminModal').classList.add('open');
+    }
+    function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
+    function saveAdminToken() {
+      const val = document.getElementById('adminTokenInput').value.trim();
+      if (val) sessionStorage.setItem('dhm_admin_token', val);
+      else sessionStorage.removeItem('dhm_admin_token');
+      closeAdminModal();
+      loadDashboard();
+    }
+    async function submitOverride() {
+      const ws = getWorkspaceId();
+      const manager_id = document.getElementById('ovrManager').value.trim() || 'manager@company.com';
+      const reason = document.getElementById('ovrReason').value.trim() || 'Approved exception';
+      const ttl_minutes = parseInt(document.getElementById('ovrTtl').value, 10) || 30;
+      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/override`, {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ manager_id, reason, ttl_minutes })
+      });
+      if (res.status === 401) { closeOverrideModal(); openAdminModal(); return; }
+      if (res.ok) {
+        pushEvent(`Manager Override active (${ttl_minutes}m) by ${manager_id}`, 'var(--amber)');
+        closeOverrideModal();
+        await loadDashboard();
+      }
     }
 
     function openSdkModal() {
@@ -718,16 +907,15 @@ client = OpenAI(
       try {
         const res = await fetch('/admin/mode', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ mode }),
         });
+        if (res.status === 401) { openAdminModal(); return; }
         if (!res.ok) return;
         const data = await res.json();
         if (latestAudit) latestAudit.enforcement_mode = data.mode;
         updateModeButtons(data.mode);
-        if (typeof addEvent === 'function') {
-          addEvent(`Mode switched to ${data.mode.toUpperCase()} (live, no restart)`, data.mode === 'monitor' ? 'warn' : 'ok');
-        }
+        pushEvent(`Mode switched to ${data.mode.toUpperCase()} (live, no restart)`, data.mode === 'monitor' ? 'var(--amber)' : 'var(--emerald)');
       } catch (e) {
         console.error('Failed to switch mode:', e);
       }
@@ -736,7 +924,8 @@ client = OpenAI(
     async function toggleKillSwitch() {
       const ws = getWorkspaceId();
       const pausing = !(latestAudit && latestAudit.paused);
-      await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, { method: 'POST' });
+      const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/${pausing ? 'pause' : 'resume'}`, { method: 'POST', headers: adminHeaders() });
+      if (res.status === 401) { openAdminModal(); return; }
       pushEvent(pausing ? `Emergency Kill Switch activated (${ws})` : `Workspace resumed (${ws})`, pausing ? 'var(--rose)' : 'var(--emerald)');
       await loadDashboard();
     }
@@ -787,7 +976,8 @@ client = OpenAI(
       out.className = 'rich-output placeholder';
       out.textContent = 'Compiling spend, cache efficiency, and security insights...';
       try {
-        const res = await fetch(`/admin/agent/audit/${encodeURIComponent(ws)}`, { method: 'POST' });
+        const res = await fetch(`/admin/agent/audit/${encodeURIComponent(ws)}`, { method: 'POST', headers: adminHeaders() });
+        if (res.status === 401) { openAdminModal(); return; }
         const data = await res.json();
         lastAuditRaw = data.report || '';
         document.getElementById('copyAuditBtn').style.display = lastAuditRaw ? 'inline-flex' : 'none';
@@ -802,12 +992,92 @@ client = OpenAI(
       }
     }
 
+    async function loadOverrideStatus() {
+      const ws = getWorkspaceId();
+      const banner = document.getElementById('overrideBanner');
+      try {
+        const res = await fetch(`/admin/workspaces/${encodeURIComponent(ws)}/override`, { headers: adminHeaders() });
+        if (!res.ok) { banner.classList.remove('show'); return; }
+        const data = await res.json();
+        if (data.override) {
+          const o = data.override;
+          document.getElementById('overrideBannerText').textContent =
+            `Manager Override active for ${ws} · Approved by ${o.manager_id} (${o.reason}) · Expires ${o.expires_at || 'soon'}`;
+          banner.classList.add('show');
+        } else {
+          banner.classList.remove('show');
+        }
+      } catch (e) {
+        banner.classList.remove('show');
+      }
+    }
+
+    async function loadComplianceLogs() {
+      const ws = getWorkspaceId();
+      const action = document.getElementById('logActionFilter').value;
+      const dtype = document.getElementById('logTypeFilter').value;
+      const params = new URLSearchParams({ workspace_id: ws, limit: '25' });
+      if (action) params.set('action', action);
+      if (dtype) params.set('data_type', dtype);
+      const tbody = document.getElementById('complianceTableBody');
+      try {
+        const res = await fetch(`/admin/logs?${params.toString()}`, { headers: adminHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const events = data.events || [];
+        if (!events.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px;">No compliance events match this filter yet — run a PAN or sk-proj key test above.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = events.map(ev => {
+          const types = (ev.data_types || []).length
+            ? ev.data_types.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')
+            : '<span style="color:var(--dim)">—</span>';
+          const act = String(ev.action || 'logged');
+          const cls = act.includes('block') ? 'blocked' : act.includes('override') ? 'override' : act.includes('redact') ? 'redacted' : 'clean';
+          const ts = (ev.timestamp || '').replace('T', ' ').slice(0, 19);
+          return `<tr>
+            <td style="color:var(--muted);white-space:nowrap;">${escapeHtml(ts)}</td>
+            <td>${escapeHtml(ev.workspace_id || ws)}</td>
+            <td style="color:var(--muted);">${escapeHtml(ev.actor || 'workspace')}</td>
+            <td>${types}</td>
+            <td><span class="act-badge ${cls}">${escapeHtml(act)}</span></td>
+            <td style="color:var(--muted);">${escapeHtml(ev.detail || ev.model || '—')}</td>
+          </tr>`;
+        }).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function exportLogsCsv() {
+      const ws = getWorkspaceId();
+      const action = document.getElementById('logActionFilter').value;
+      const dtype = document.getElementById('logTypeFilter').value;
+      const params = new URLSearchParams({ workspace_id: ws, format: 'csv', limit: '500' });
+      if (action) params.set('action', action);
+      if (dtype) params.set('data_type', dtype);
+      const res = await fetch(`/admin/logs?${params.toString()}`, { headers: adminHeaders() });
+      if (res.status === 401) { openAdminModal(); return; }
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dhm-compliance-logs-${ws}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      pushEvent(`Exported compliance logs CSV (${ws})`, 'var(--emerald)');
+    }
+
     async function loadDashboard() {
       const ws = getWorkspaceId();
       try {
-        const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`);
+        const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`, { headers: adminHeaders() });
+        if (res.status === 401) { openAdminModal(); return; }
         latestAudit = await res.json();
         renderAudit();
+        await Promise.all([loadOverrideStatus(), loadComplianceLogs()]);
       } catch (e) {
         console.error(e);
       }
