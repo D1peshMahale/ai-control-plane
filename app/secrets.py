@@ -5,10 +5,13 @@ from app.config import get_settings
 SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
     ("anthropic_api_key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
     ("openai_api_key", re.compile(r"sk-(?:proj-|svcacct-|live-|test-)?[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
+    ("stripe_api_key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"), "[STRIPE_KEY_HIDDEN]"),
     ("google_api_key", re.compile(r"AIza[0-9A-Za-z\-_]{30,}"), "[API_KEY_HIDDEN]"),
     ("groq_api_key", re.compile(r"gsk_[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
     ("github_token", re.compile(r"(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})"), "[TOKEN_HIDDEN]"),
     ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[AWS_KEY_HIDDEN]"),
+    ("db_connection_url", re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[^:\s/]+:[^@\s]+@[^\s]+"), "[DB_URL_HIDDEN]"),
+    ("jwt_token", re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b"), "[JWT_HIDDEN]"),
     (
         "generic_secret",
         re.compile(
@@ -20,7 +23,7 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
     # Global + tightened India DPDP PII patterns
     ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[EMAIL_HIDDEN]"),
     ("indian_pan", re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"), "[PAN_HIDDEN]"),
-    # Aadhaar: 12 digits starting 2-9, requiring clean boundaries; formatted 4-4-4 or preceded by aadhaar/uid keyword
+    # Aadhaar: 12 digits starting 2-9; formatted 4-4-4 or preceded by aadhaar/aadhar/uid keyword
     (
         "indian_aadhaar",
         re.compile(
@@ -60,7 +63,6 @@ def inspect_and_scrub(text: str, mode: str | None = None) -> tuple[str, list[str
             if active_mode != "monitor":
                 result = pattern.sub(replacement, result)
 
-    # Company-specific confidential keywords, project names & document labels
     for kw in settings.get_custom_keywords():
         kw_pattern = re.compile(rf"(?i)(?<!\w){re.escape(kw)}(?!\w)")
         if kw_pattern.search(result):
@@ -88,13 +90,7 @@ def sanitize_error_message(text: str) -> str:
 def inspect_and_scrub_messages(
     messages: list[dict], mode: str
 ) -> tuple[list[dict], list[str], list[str]]:
-    """
-    Recursively inspect and scrub every outgoing text field in messages:
-    - Plain string `content`
-    - Multimodal list `content` (e.g. [{"type": "text", "text": "..."}])
-    - `tool_calls` function arguments and legacy `function_call` arguments
-    Also returns a list of uninspectable media part types (e.g. image_url, file).
-    """
+    """Recursively inspect and scrub every outgoing text field in messages."""
     cleaned: list[dict] = []
     all_findings: list[str] = []
     uninspectable: list[str] = []
@@ -128,7 +124,6 @@ def inspect_and_scrub_messages(
                     new_parts.append(part)
             item["content"] = new_parts
 
-        # Scan tool_calls arguments
         if isinstance(item.get("tool_calls"), list):
             new_tcs = []
             for tc in item["tool_calls"]:
@@ -147,7 +142,6 @@ def inspect_and_scrub_messages(
                     new_tcs.append(tc)
             item["tool_calls"] = new_tcs
 
-        # Scan legacy function_call arguments
         if isinstance(item.get("function_call"), dict):
             fc_copy = dict(item["function_call"])
             if isinstance(fc_copy.get("arguments"), str):

@@ -2,7 +2,7 @@ import csv
 import hmac
 import io
 from typing import Any
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,12 +28,17 @@ def require_admin(
     authorization: str | None = Header(default=None),
 ) -> None:
     """
-    Protect all /admin/* routes when ADMIN_TOKEN is configured in .env.
-    Leaves /admin/* open when ADMIN_TOKEN is empty (local/demo convenience).
+    Protect all /admin/* routes when ADMIN_TOKEN is configured.
+    FAIL-CLOSED in production: rejects all /admin/* calls if ADMIN_TOKEN is unset.
     """
     settings = get_settings()
     expected = settings.admin_token.strip()
     if not expected:
+        if settings.is_production():
+            raise HTTPException(
+                status_code=503,
+                detail="ADMIN_TOKEN must be configured when APP_ENV=production",
+            )
         return
 
     provided = x_admin_token
@@ -51,11 +56,16 @@ def resolve_team_workspace(
 ) -> tuple[str, str]:
     """
     Derive (workspace_id, actor) server-side from WORKSPACE_API_KEYS when configured.
-    Ignores spoofable X-Workspace-Id headers once team keys are active.
+    FAIL-CLOSED in production: refuses spoofable X-Workspace-Id when WORKSPACE_API_KEYS is unset.
     """
     settings = get_settings()
     key_map = settings.get_workspace_key_map()
     if not key_map:
+        if settings.is_production():
+            raise HTTPException(
+                status_code=503,
+                detail="WORKSPACE_API_KEYS must be configured when APP_ENV=production",
+            )
         ws = x_workspace_id or "default"
         return ws, f"ws:{ws}"
 
@@ -119,13 +129,14 @@ async def health_check():
     return {
         "status": "ok",
         "service": "DHM Intelligence",
-        "version": "0.4.0",
+        "version": "0.5.0",
         "enforcement_mode": get_enforcement_mode(),
     }
 
 
 @router.post("/v1/chat/completions")
 async def chat_completions(
+    request: Request,
     req: ChatCompletionRequest,
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None),
@@ -139,11 +150,13 @@ async def chat_completions(
 
     payload = req.model_dump(exclude_none=True)
     payload["messages"] = [m.model_dump(exclude_none=True) for m in req.messages]
+    trace_id = getattr(request.state, "trace_id", None)
     return await forward_chat_completion(
         payload=payload,
         workspace_id=workspace_id,
         session_id=x_agent_session_id,
         actor=actor,
+        trace_id=trace_id,
     )
 
 
@@ -209,11 +222,14 @@ async def fetch_compliance_logs(
     if format.lower() == "csv":
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(["timestamp", "workspace_id", "actor", "data_types", "action", "model", "unknown_model", "detail"])
+        writer.writerow(
+            ["timestamp", "trace_id", "workspace_id", "actor", "data_types", "action", "model", "unknown_model", "detail", "record_hash", "prev_hash"]
+        )
         for ev in events:
             writer.writerow(
                 [
                     ev.get("timestamp", ""),
+                    ev.get("trace_id", ""),
                     ev.get("workspace_id", ""),
                     ev.get("actor", ""),
                     "|".join(ev.get("data_types") or []),
@@ -221,6 +237,8 @@ async def fetch_compliance_logs(
                     ev.get("model", ""),
                     ev.get("unknown_model", False),
                     ev.get("detail", ""),
+                    ev.get("record_hash", ""),
+                    ev.get("prev_hash", ""),
                 ]
             )
         return PlainTextResponse(

@@ -17,9 +17,12 @@ from app.cache import (
     get_enforcement_mode,
     get_spend,
     get_tokens,
+    is_provider_open,
     is_workspace_paused,
     record_audit_event,
     record_compliance_event,
+    record_provider_failure,
+    record_provider_success,
     reserve_budget,
     set_cached,
     settle_budget_reservation,
@@ -39,7 +42,6 @@ class ProviderTarget:
 
 
 def _infer_provider(model: str) -> tuple[str, str]:
-    """Parse 'provider/model' or infer provider from model naming conventions."""
     if "/" in model:
         prefix, rest = model.split("/", 1)
         p = prefix.lower().strip()
@@ -93,7 +95,6 @@ def resolve_provider(model: str) -> ProviderTarget:
             requested_model=model,
         )
 
-    # Default: Groq (falls back to legacy upstream_* settings if groq_api_key is unset)
     return ProviderTarget(
         provider="groq",
         upstream_model=upstream_model,
@@ -109,54 +110,63 @@ def list_configured_providers() -> list[dict]:
         {
             "provider": "groq",
             "configured": bool(settings.groq_api_key or settings.upstream_api_key),
+            "breaker_open": is_provider_open("groq"),
             "base_url": settings.groq_base_url,
         },
         {
             "provider": "gemini",
             "configured": bool(settings.gemini_api_key),
+            "breaker_open": is_provider_open("gemini"),
             "base_url": settings.gemini_base_url,
         },
         {
             "provider": "openrouter",
             "configured": bool(settings.openrouter_api_key),
+            "breaker_open": is_provider_open("openrouter"),
             "base_url": settings.openrouter_base_url,
         },
         {
             "provider": "openai",
             "configured": bool(settings.openai_api_key),
+            "breaker_open": is_provider_open("openai"),
             "base_url": settings.openai_base_url,
         },
         {
             "provider": "ollama",
             "configured": bool(settings.ollama_enabled),
+            "breaker_open": is_provider_open("ollama"),
             "base_url": settings.ollama_base_url,
         },
     ]
 
 
 def _build_candidate_targets(primary_model: str) -> list[ProviderTarget]:
-    """Build ordered list of primary + fallback provider targets without duplicates."""
+    """Build ordered primary + fallback list, placing healthy providers ahead of open breakers."""
     settings = get_settings()
     seen: set[tuple[str, str]] = set()
-    targets: list[ProviderTarget] = []
+    healthy: list[ProviderTarget] = []
+    degraded: list[ProviderTarget] = []
 
-    primary = resolve_provider(primary_model)
-    targets.append(primary)
-    seen.add((primary.provider, primary.upstream_model))
-
-    for fb_model in settings.get_fallback_chain():
-        target = resolve_provider(fb_model)
+    def _add(target: ProviderTarget) -> None:
         key = (target.provider, target.upstream_model)
         if key in seen:
-            continue
+            return
+        seen.add(key)
+        if is_provider_open(target.provider):
+            degraded.append(target)
+        else:
+            healthy.append(target)
+
+    _add(resolve_provider(primary_model))
+    for fb_model in settings.get_fallback_chain():
+        target = resolve_provider(fb_model)
         if target.provider == "ollama" and not settings.ollama_enabled:
             continue
         if target.provider != "ollama" and not target.api_key:
             continue
-        targets.append(target)
-        seen.add(key)
+        _add(target)
 
-    return targets
+    return healthy + degraded
 
 
 def _extract_prompt_text(messages: list[dict]) -> str:
@@ -207,11 +217,8 @@ async def _stream_with_fallback(
     auto_downgraded: bool,
     reserved_usd: float,
     unknown_model: bool,
+    trace_id: str | None = None,
 ) -> StreamingResponse:
-    """
-    Open the upstream SSE stream and validate status BEFORE returning StreamingResponse,
-    so 404/429/5xx/network errors cleanly fall back to the next configured provider.
-    """
     settings = get_settings()
     last_error_status = 502
     attempt_errors: list[str] = []
@@ -230,6 +237,7 @@ async def _stream_with_fallback(
             resp = await stream_ctx.__aenter__()
         except httpx.HTTPError as exc:
             await client.aclose()
+            record_provider_failure(target.provider)
             last_error_status = 502
             attempt_errors.append(
                 f"{target.provider}/{target.upstream_model}: network error ({sanitize_error_message(str(exc))})"
@@ -240,6 +248,7 @@ async def _stream_with_fallback(
             err_body = await resp.aread()
             await stream_ctx.__aexit__(None, None, None)
             await client.aclose()
+            record_provider_failure(target.provider)
             last_error_status = resp.status_code
             attempt_errors.append(
                 f"{target.provider}/{target.upstream_model} ({resp.status_code}): "
@@ -257,6 +266,8 @@ async def _stream_with_fallback(
                 status_code=resp.status_code,
                 detail=sanitize_error_message(err_body.decode(errors="ignore")),
             )
+
+        record_provider_success(target.provider)
 
         async def event_generator() -> AsyncIterator[bytes]:
             collected_text_parts: list[str] = []
@@ -310,6 +321,7 @@ async def _stream_with_fallback(
                 )
                 log_request(
                     {
+                        "trace_id": trace_id or "",
                         "workspace_id": workspace_id,
                         "model": target.requested_model,
                         "cached": False,
@@ -323,6 +335,7 @@ async def _stream_with_fallback(
             event_generator(),
             media_type="text/event-stream",
             headers={
+                "X-Control-Plane-Trace-Id": trace_id or "",
                 "X-Control-Plane-Provider": target.provider,
                 "X-Control-Plane-Model": target.requested_model,
                 "X-Control-Plane-Downgraded": str(auto_downgraded).lower(),
@@ -346,10 +359,10 @@ async def forward_chat_completion(
     actor: str = "anonymous",
     daily_spend: float | None = None,
     monthly_spend: float | None = None,
+    trace_id: str | None = None,
 ):
     settings = get_settings()
 
-    # 0. Fail-mode check (when fail_mode == 'closed' and Redis is unreachable)
     backend_ok, backend_reason = check_fail_mode_backend()
     if not backend_ok:
         raise HTTPException(status_code=503, detail=backend_reason)
@@ -366,7 +379,6 @@ async def forward_chat_completion(
     raw_messages = payload.get("messages", [])
     is_streaming = bool(payload.get("stream", False))
 
-    # 1. Recursive secret, India DPDP PII, custom keyword & uninspectable media check
     messages, pii_findings, uninspectable = inspect_and_scrub_messages(raw_messages, mode=mode)
     pii_count = len(pii_findings)
 
@@ -379,6 +391,7 @@ async def forward_chat_completion(
             model=requested_model,
             unknown_model=unknown_model,
             detail="Uninspectable media/file payload blocked",
+            trace_id=trace_id,
         )
         raise HTTPException(
             status_code=400,
@@ -396,6 +409,7 @@ async def forward_chat_completion(
                 model=requested_model,
                 unknown_model=unknown_model,
                 detail="Request blocked due to sensitive data policy",
+                trace_id=trace_id,
             )
             raise HTTPException(
                 status_code=400,
@@ -409,8 +423,11 @@ async def forward_chat_completion(
             model=requested_model,
             unknown_model=unknown_model,
             detail="Sensitive data processed",
+            trace_id=trace_id,
         )
-    elif unknown_model:
+
+    # Always log unknown models even when PII findings are also present
+    if unknown_model:
         record_compliance_event(
             workspace_id,
             actor=actor,
@@ -419,16 +436,15 @@ async def forward_chat_completion(
             model=requested_model,
             unknown_model=True,
             detail="Model not found in pricing config; fallback rates applied",
+            trace_id=trace_id,
         )
 
-    # Pre-calculate estimated tokens & cost for loop savings & budget checks
     prompt_text = _extract_prompt_text(messages)
     est_prompt_tokens = count_tokens(prompt_text, requested_model)
     est_completion_tokens = payload.get("max_tokens") or 256
     est_total_tokens = est_prompt_tokens + est_completion_tokens
     est_cost = estimate_cost(requested_model, est_prompt_tokens, est_completion_tokens)
 
-    # 2. Agent runaway loop circuit breaker (velocity + repeated pattern)
     msg_hash = hashlib.sha256(
         json.dumps(messages, sort_keys=True).encode()
     ).hexdigest()
@@ -450,14 +466,15 @@ async def forward_chat_completion(
             model=requested_model,
             unknown_model=unknown_model,
             detail=loop_reason,
+            trace_id=trace_id,
         )
         await _send_slack_alert(
-            f"[DHM Intelligence] Loop detected in workspace `{workspace_id}` (session: `{session_id or 'none'}`): {loop_reason}"
+            f"[DHM Intelligence] Loop detected in workspace `{workspace_id}` (trace `{trace_id or 'n/a'}`, session `{session_id or 'none'}`): {loop_reason}"
         )
         if mode == "enforce":
             raise HTTPException(status_code=429, detail=loop_reason)
 
-    # 3. Cache check (non-streaming)
+    # Cache check (keyed by requested model; only exact/non-degraded responses are stored under it)
     if not is_streaming:
         cached = get_cached(workspace_id, requested_model, messages)
         if cached is not None:
@@ -470,6 +487,7 @@ async def forward_chat_completion(
             )
             log_request(
                 {
+                    "trace_id": trace_id or "",
                     "workspace_id": workspace_id,
                     "model": requested_model,
                     "cached": True,
@@ -478,7 +496,6 @@ async def forward_chat_completion(
             )
             return cached
 
-    # 4. Live budget + token cap check + manager override + atomic reservation
     live_daily, live_monthly = get_spend(workspace_id)
     eff_daily = live_daily if daily_spend is None else daily_spend
     eff_monthly = live_monthly if monthly_spend is None else monthly_spend
@@ -506,6 +523,7 @@ async def forward_chat_completion(
                 model=requested_model,
                 unknown_model=unknown_model,
                 detail=f"Manager override by {active_override.get('manager_id')} bypassed budget block",
+                trace_id=trace_id,
             )
         else:
             record_compliance_event(
@@ -516,13 +534,24 @@ async def forward_chat_completion(
                 model=requested_model,
                 unknown_model=unknown_model,
                 detail=budget_decision["reason"],
+                trace_id=trace_id,
             )
             await _send_slack_alert(
-                f"[DHM Intelligence] Budget blocked workspace `{workspace_id}`: {budget_decision['reason']}"
+                f"[DHM Intelligence] Budget blocked workspace `{workspace_id}` (trace `{trace_id or 'n/a'}`): {budget_decision['reason']}"
             )
             raise HTTPException(status_code=402, detail=budget_decision["reason"])
 
-    # Pre-reserve budget before calling upstream so parallel requests cannot overshoot
+    active_model = requested_model
+    auto_downgraded = False
+    if budget_decision["should_downgrade"] and settings.downgrade_model:
+        if mode == "enforce" and requested_model != settings.downgrade_model:
+            active_model = settings.downgrade_model
+            auto_downgraded = True
+            est_cost = estimate_cost(active_model, est_prompt_tokens, est_completion_tokens)
+            await _send_slack_alert(
+                f"[DHM Intelligence] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
+            )
+
     reserved_usd = 0.0
     if mode == "enforce" and not active_override and daily_spend is None and monthly_spend is None:
         reserved_ok, reserve_reason = reserve_budget(
@@ -535,17 +564,6 @@ async def forward_chat_completion(
             raise HTTPException(status_code=402, detail=reserve_reason)
         reserved_usd = est_cost
 
-    active_model = requested_model
-    auto_downgraded = False
-    if budget_decision["should_downgrade"] and settings.downgrade_model:
-        if mode == "enforce" and requested_model != settings.downgrade_model:
-            active_model = settings.downgrade_model
-            auto_downgraded = True
-            await _send_slack_alert(
-                f"[DHM Intelligence] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
-            )
-
-    # 5. Multi-provider execution with automatic fallback on 404 / 429 / 5xx / network errors
     candidates = _build_candidate_targets(active_model)
 
     if is_streaming:
@@ -559,6 +577,7 @@ async def forward_chat_completion(
             auto_downgraded=auto_downgraded,
             reserved_usd=reserved_usd,
             unknown_model=unknown_model,
+            trace_id=trace_id,
         )
 
     last_error_status = 502
@@ -576,6 +595,7 @@ async def forward_chat_completion(
             async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
                 resp = await client.post(url, headers=headers, json=request_body)
         except httpx.HTTPError as exc:
+            record_provider_failure(target.provider)
             last_error_status = 502
             attempt_errors.append(
                 f"{target.provider}/{target.upstream_model}: network error ({sanitize_error_message(str(exc))})"
@@ -583,6 +603,7 @@ async def forward_chat_completion(
             continue
 
         if resp.status_code in (404, 429) or resp.status_code >= 500:
+            record_provider_failure(target.provider)
             last_error_status = resp.status_code
             attempt_errors.append(
                 f"{target.provider}/{target.upstream_model} ({resp.status_code}): "
@@ -598,6 +619,7 @@ async def forward_chat_completion(
                 detail=sanitize_error_message(resp.text),
             )
 
+        record_provider_success(target.provider)
         data = resp.json()
         usage = data.get("usage") or {}
         in_tok = usage.get("prompt_tokens", est_prompt_tokens)
@@ -613,7 +635,11 @@ async def forward_chat_completion(
         else:
             add_spend(workspace_id, actual_cost)
         add_tokens(workspace_id, in_tok + out_tok)
-        set_cached(workspace_id, requested_model, messages, data)
+
+        # Avoid poisoning higher-tier cache keys when downgraded or served via fallback
+        if not auto_downgraded:
+            set_cached(workspace_id, target.requested_model, messages, data)
+
         record_audit_event(
             workspace_id,
             avoidable_extra_spend_usd=avoidable_extra,
@@ -626,6 +652,7 @@ async def forward_chat_completion(
         )
         log_request(
             {
+                "trace_id": trace_id or "",
                 "workspace_id": workspace_id,
                 "model": target.requested_model,
                 "cached": False,
@@ -638,6 +665,7 @@ async def forward_chat_completion(
         data.setdefault("control_plane", {})
         data["control_plane"].update(
             {
+                "trace_id": trace_id or "",
                 "provider": target.provider,
                 "model_used": target.requested_model,
                 "unknown_model": unknown_model,

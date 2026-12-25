@@ -7,7 +7,6 @@ Write-Host "  DHM Intelligence — AI Control Plane Setup" -ForegroundColor Gree
 Write-Host "===============================================" -ForegroundColor Green
 Write-Host ""
 
-# 1. Create .env if missing
 if (-not (Test-Path ".env")) {
     Write-Host "No .env file found. Let's configure your private API key (stays 100% local)." -ForegroundColor Cyan
     Write-Host "Choose your primary AI provider:"
@@ -39,7 +38,6 @@ if (-not (Test-Path ".env")) {
     Write-Host "Found existing .env file (keeping your settings)." -ForegroundColor DarkGray
 }
 
-# 2. Prefer Docker if installed and running
 $dockerOk = $false
 if (Get-Command docker -ErrorAction SilentlyContinue) {
     try {
@@ -49,33 +47,14 @@ if (Get-Command docker -ErrorAction SilentlyContinue) {
 }
 
 if ($dockerOk) {
-    Write-Host ""
-    Write-Host "Docker detected! Starting DHM Intelligence + Redis..." -ForegroundColor Cyan
     docker compose up -d --build
-    Write-Host ""
-    Write-Host "DHM Intelligence is LIVE!" -ForegroundColor Green
-    Write-Host "  Website:   http://localhost:8000/" -ForegroundColor White
-    Write-Host "  Dashboard: http://localhost:8000/dashboard/" -ForegroundColor White
-    Write-Host "  Stop with: docker compose down" -ForegroundColor DarkGray
+    Write-Host "DHM Intelligence is LIVE at http://localhost:8000/dashboard/" -ForegroundColor Green
     exit 0
 }
 
-# 3. Fallback to Python virtual environment
-Write-Host ""
-Write-Host "Docker not running — setting up with Python..." -ForegroundColor Cyan
 if (-not (Test-Path ".venv")) {
     python -m venv .venv
 }
-
-Write-Host "Installing dependencies..." -ForegroundColor Cyan
 & .\.venv\Scripts\pip.exe install --quiet --upgrade pip
 & .\.venv\Scripts\pip.exe install --quiet -r requirements.txt
-
-Write-Host ""
-Write-Host "DHM Intelligence is starting!" -ForegroundColor Green
-Write-Host "  Website:   http://localhost:8000/" -ForegroundColor White
-Write-Host "  Dashboard: http://localhost:8000/dashboard/" -ForegroundColor White
-Write-Host "  Press Ctrl+C to stop." -ForegroundColor DarkGray
-Write-Host ""
-
 & .\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000

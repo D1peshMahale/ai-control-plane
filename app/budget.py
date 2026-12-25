@@ -59,7 +59,6 @@ def count_tokens(text: str, model: str = "gpt-4o-mini") -> int:
             enc = tiktoken.get_encoding("cl100k_base")
         return len(enc.encode(text))
     except Exception:
-        # Offline / air-gapped fallback when tiktoken encoding file is not cached locally
         return max(1, (len(text) + 3) // 4)
 
 

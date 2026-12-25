@@ -8,14 +8,14 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-key"
 
     # Security: Admin auth, per-team API keys, rate limits & payload cap
-    # Leave admin_token empty for open local/demo mode; set in production to lock down all /admin/* routes.
+    # In production (APP_ENV=production), ADMIN_TOKEN and WORKSPACE_API_KEYS are required (fail-closed).
     admin_token: str = ""
-    # Format: "team_key_1:engineering,team_key_2:sales" (when set, /v1/chat/completions requires a valid key and derives workspace server-side)
+    # Format: "team_key_1:engineering,team_key_2:sales"
     workspace_api_keys: str = ""
     max_request_bytes: int = 262144  # 256 KB max request payload
     rate_limit_per_minute: int = 60  # Per-key / per-workspace sliding-window rate limit
 
-    # Legacy single-upstream defaults (still supported for backward compatibility)
+    # Legacy single-upstream defaults (backward compatibility)
     upstream_base_url: str = "https://api.groq.com/openai/v1"
     upstream_api_key: str = ""
     upstream_timeout: int = 60
@@ -42,16 +42,20 @@ class Settings(BaseSettings):
     auto_downgrade_threshold: float = 0.80
     downgrade_model: str = "gemini/gemini-3.5-flash-lite"
 
+    # Per-provider circuit breaker (skips dead/rate-limited providers temporarily)
+    provider_breaker_threshold: int = 3
+    provider_breaker_cooldown_seconds: int = 45
+
     # Enforcement & resilience policies
-    # monitor = log/audit only (never blocks); redact = scrub PII + audit; enforce = full circuit breaker + budgets + downgrade
     enforcement_mode: str = "enforce"
-    pii_action: str = "mask"  # mask | block (when block + enforce mode, rejects prompts containing sensitive data)
-    block_uninspectable_content: bool = False  # when True + enforce mode, blocks images/files/audio parts
-    custom_sensitive_keywords: str = ""  # comma-separated company project names or document labels
+    pii_action: str = "mask"  # mask | block
+    block_uninspectable_content: bool = False
+    custom_sensitive_keywords: str = ""
     fail_mode: str = "open"  # open | closed (behavior if Redis is unavailable)
 
     # Redis & cache
     redis_url: str = "redis://localhost:6379/0"
+    redis_retry_interval_seconds: int = 15
     cache_ttl_seconds: int = 3600
 
     # Supabase (optional persistent logging & workspace config)
@@ -59,7 +63,7 @@ class Settings(BaseSettings):
     supabase_key: str = ""
     supabase_service_key: str = ""
 
-    # Budget & token defaults (USD + tokens; 0 token limit = unlimited)
+    # Budget & token defaults
     default_daily_budget: float = 10.00
     default_monthly_budget: float = 100.00
     default_daily_token_limit: int = 0
@@ -80,6 +84,9 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         extra = "ignore"
+
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in ("production", "prod")
 
     def get_fallback_chain(self) -> list[str]:
         return [m.strip() for m in self.fallback_models.split(",") if m.strip()]

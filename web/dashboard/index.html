@@ -472,7 +472,7 @@
             <div class="brand-name">DHM Intelligence</div>
             <div class="brand-sub">
               <span class="brand-tag">Control Plane</span>
-              <span class="ver-pill">v0.4.0</span>
+              <span class="ver-pill">v0.5.0</span>
             </div>
           </div>
         </div>
@@ -637,7 +637,7 @@
             </div>
             <div class="activity-list" id="activityFeed" style="max-height:280px;">
               <div class="act-row">
-                <div class="act-left"><span class="act-dot" style="background:var(--accent)"></span><span>Control Plane v0.4.0 initialized &amp; ready</span></div>
+                <div class="act-left"><span class="act-dot" style="background:var(--accent)"></span><span>Control Plane v0.5.0 initialized &amp; ready</span></div>
                 <span class="act-time">Now</span>
               </div>
             </div>
@@ -655,8 +655,8 @@
               <button class="btn" onclick="navigateTo('protections')">Protection Rules</button>
             </div>
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.4.0)</span><span class="status-chip">Verified</span></div>
-              <div class="rule-desc">100.0% catch rate on secrets &amp; India DPDP PII · 0.0% false alarms on order IDs · 0.014 ms average inspection delay.</div>
+              <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.5.0)</span><span class="status-chip">Verified</span></div>
+              <div class="rule-desc">100.0% catch rate on secrets &amp; India DPDP PII · 0.0% false alarms on order IDs · 0.015 ms average inspection delay.</div>
             </div>
           </div>
         </div>
@@ -760,7 +760,7 @@
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Active Protection Layers (v0.4.0)</div>
+            <div class="card-title">Active Protection Layers (v0.5.0)</div>
             <span class="kpi-meta">Zero raw data leaves your infrastructure</span>
           </div>
           <div class="grid-3" style="margin-bottom:0;">
@@ -787,6 +787,19 @@
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Key Auth &amp; Rate Guard</span><span class="status-chip">Active</span></div>
               <div class="rule-desc">Derives team workspaces server-side from API keys, enforces per-key rate limits, and caps oversized payloads.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-header">
+            <div class="card-title">Live Provider Circuit-Breaker Status</div>
+            <span class="kpi-meta" id="providerBreakerMeta">Checking /admin/providers...</span>
+          </div>
+          <div class="grid-3" id="providerBreakerGrid" style="margin-bottom:0;">
+            <div class="rule-tile">
+              <div class="rule-top"><span class="rule-title">Loading providers...</span><span class="status-chip">Syncing</span></div>
+              <div class="rule-desc">Fetching live circuit-breaker health from <code>/admin/providers</code>.</div>
             </div>
           </div>
         </div>
@@ -827,15 +840,17 @@
               <thead>
                 <tr>
                   <th>Timestamp</th>
+                  <th>Trace ID</th>
                   <th>Workspace</th>
                   <th>Actor</th>
                   <th>Data Types</th>
                   <th>Action</th>
+                  <th>Integrity</th>
                   <th>Detail</th>
                 </tr>
               </thead>
               <tbody id="complianceTableBody">
-                <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">No compliance events yet — click "Run Live Demo Burst" on Overview or test in Policy Simulator.</td></tr>
+                <tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px;">No compliance events yet — click "Run Live Demo Burst" on Overview or test in Policy Simulator.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1291,13 +1306,15 @@
             body: JSON.stringify({ messages: [{ role: 'user', content: t.msg }] }),
           });
           const data = await res.json();
+          const traceId = res.headers.get('X-Request-Id') || (data.control_plane && data.control_plane.trace_id) || '';
+          const traceTag = traceId ? ` [${traceId.slice(0, 8)}]` : '';
           if (!res.ok) {
             pushSpark(90, 'danger');
-            pushEvent(`${t.label} -> Blocked (${res.status})`, 'var(--rose)');
+            pushEvent(`${t.label} -> Blocked (${res.status})${traceTag}`, 'var(--rose)');
           } else {
             const findings = (data.control_plane && data.control_plane.pii_findings) || [];
             pushSpark(findings.length ? 86 : 54, findings.length ? 'warn' : 'ok');
-            pushEvent(findings.length ? `${t.label} -> Shielded (${findings.join(', ')})` : `${t.label} -> Clean pass`, findings.length ? 'var(--amber)' : 'var(--emerald)');
+            pushEvent(findings.length ? `${t.label} -> Shielded (${findings.join(', ')})${traceTag}` : `${t.label} -> Clean pass${traceTag}`, findings.length ? 'var(--amber)' : 'var(--emerald)');
           }
           await loadDashboard();
         }
@@ -1330,12 +1347,15 @@
         });
         const data = await res.json();
         const ms = Math.round(performance.now() - t0);
-        meta.textContent = `HTTP ${res.status} · ${ms} ms`;
+        const traceId = res.headers.get('X-Request-Id') || (data.control_plane && data.control_plane.trace_id) || '';
+        const traceShort = traceId ? traceId.slice(0, 8) : '';
+        meta.textContent = traceShort ? `HTTP ${res.status} · ${ms} ms · trace ${traceShort}` : `HTTP ${res.status} · ${ms} ms`;
         out.className = 'rich-output';
         if (!res.ok) {
-          out.innerHTML = `<p style="color:var(--rose)"><strong>Blocked (${res.status}):</strong> ${escapeHtml(data.detail || 'Stopped by active policy')}</p>`;
+          const traceHtml = traceId ? `<div class="result-footer"><span style="color:var(--muted);font-family:monospace;font-size:12px;" title="${escapeHtml(traceId)}">trace_id: ${escapeHtml(traceId)}</span></div>` : '';
+          out.innerHTML = `<p style="color:var(--rose)"><strong>Blocked (${res.status}):</strong> ${escapeHtml(data.detail || 'Stopped by active policy')}</p>${traceHtml}`;
           pushSpark(92, 'danger');
-          pushEvent(`Request blocked (${res.status})`, 'var(--rose)');
+          pushEvent(`Request blocked (${res.status})${traceShort ? ` [${traceShort}]` : ''}`, 'var(--rose)');
           showToast(`Policy Blocked (HTTP ${res.status})`, 'var(--rose)');
         } else {
           const reply = data.choices?.[0]?.message?.content || '';
@@ -1344,9 +1364,10 @@
           const statusHtml = findings.length > 0
             ? `<span class="shield-warn">Privacy Shield: ${findings.length} item(s) detected (${escapeHtml(findings.join(', '))})</span>`
             : `<span class="shield-ok">Policy Passed · Clean Payload (0 false alarms)</span>`;
-          out.innerHTML = renderCleanMarkdown(reply) + `<div class="result-footer">${statusHtml}</div>`;
+          const traceFooter = traceId ? ` <span style="color:var(--muted);font-family:monospace;font-size:11px;margin-left:8px;" title="${escapeHtml(traceId)}">trace_id: ${escapeHtml(traceShort)}</span>` : '';
+          out.innerHTML = renderCleanMarkdown(reply) + `<div class="result-footer">${statusHtml}${traceFooter}</div>`;
           pushSpark(findings.length ? 84 : 50, findings.length ? 'warn' : 'ok');
-          pushEvent(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)` : 'Policy test passed cleanly', findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
+          pushEvent(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)${traceShort ? ` [${traceShort}]` : ''}` : `Policy test passed cleanly${traceShort ? ` [${traceShort}]` : ''}`, findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
           showToast(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)` : `Clean pass (${ms} ms)`, findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
         }
       } catch (e) {
@@ -1418,8 +1439,28 @@
         document.getElementById('navLogCount').textContent = String(events.length);
         if (notify) showToast(`Loaded ${events.length} compliance event(s)`, 'var(--accent)');
         if (!events.length) {
-          tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">No compliance events match this filter yet — run a Live Demo Burst on Overview or test in Policy Simulator.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px;">No compliance events match this filter yet — run a Live Demo Burst on Overview or test in Policy Simulator.</td></tr>';
           return;
+        }
+        // Verify per-workspace SHA-256 hash chain chronologically (oldest -> newest)
+        const byChrono = [...events].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
+        const chainState = new Map();
+        const lastHashByWs = new Map();
+        for (const ev of byChrono) {
+          const evWs = ev.workspace_id || ws;
+          const recHash = String(ev.record_hash || '');
+          const prevHash = String(ev.prev_hash || '');
+          const isGenesis = !prevHash || /^0+$/.test(prevHash) || prevHash.toLowerCase() === 'genesis';
+          let status = 'Unchained';
+          if (recHash) {
+            if (!lastHashByWs.has(evWs)) {
+              status = isGenesis ? 'Genesis' : 'Linked';
+            } else {
+              status = (prevHash && prevHash === lastHashByWs.get(evWs)) ? 'Verified' : 'Broken';
+            }
+            lastHashByWs.set(evWs, recHash);
+          }
+          chainState.set(ev, status);
         }
         tbody.innerHTML = events.map(ev => {
           const types = (ev.data_types || []).length
@@ -1428,12 +1469,26 @@
           const act = String(ev.action || 'logged');
           const cls = act.includes('block') ? 'blocked' : act.includes('override') ? 'override' : act.includes('redact') ? 'redacted' : 'clean';
           const ts = (ev.timestamp || '').replace('T', ' ').slice(0, 19);
+          const traceId = String(ev.trace_id || '');
+          const traceCell = traceId
+            ? `<code style="font-size:11px;color:var(--accent);" title="${escapeHtml(traceId)}">${escapeHtml(traceId.slice(0, 8))}</code>`
+            : '<span style="color:var(--dim)">—</span>';
+          const recHash = String(ev.record_hash || '');
+          const prevHash = String(ev.prev_hash || '');
+          const cStatus = chainState.get(ev) || 'Unchained';
+          const cColor = cStatus === 'Verified' || cStatus === 'Linked' ? 'var(--emerald)' : cStatus === 'Genesis' ? 'var(--accent)' : cStatus === 'Broken' ? 'var(--rose)' : 'var(--muted)';
+          const hashTitle = recHash ? `record_hash: ${recHash} | prev_hash: ${prevHash || 'none'}` : 'No hash recorded';
+          const hashCell = recHash
+            ? `<span style="color:${cColor};font-weight:600;font-size:11px;" title="${escapeHtml(hashTitle)}">${escapeHtml(cStatus)}</span> <code style="font-size:10px;color:var(--dim);" title="${escapeHtml(hashTitle)}">${escapeHtml(recHash.slice(0, 8))}</code>`
+            : '<span style="color:var(--dim)">—</span>';
           return `<tr>
             <td style="color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;">${escapeHtml(ts)}</td>
+            <td style="white-space:nowrap;">${traceCell}</td>
             <td>${escapeHtml(ev.workspace_id || ws)}</td>
             <td style="color:var(--muted);">${escapeHtml(ev.actor || 'workspace')}</td>
             <td>${types}</td>
             <td><span class="act-badge ${cls}">${escapeHtml(act)}</span></td>
+            <td style="white-space:nowrap;">${hashCell}</td>
             <td style="color:var(--muted);">${escapeHtml(ev.detail || ev.model || '—')}</td>
           </tr>`;
         }).join('');
@@ -1461,6 +1516,50 @@
       showToast(`Downloaded dhm-compliance-logs-${ws}.csv`, 'var(--emerald)');
     }
 
+    async function loadProviderStatus() {
+      const grid = document.getElementById('providerBreakerGrid');
+      const meta = document.getElementById('providerBreakerMeta');
+      if (!grid) return;
+      try {
+        const res = await fetch('/admin/providers', { headers: adminHeaders() });
+        if (!res.ok) {
+          if (meta) meta.textContent = `Unavailable (HTTP ${res.status})`;
+          return;
+        }
+        const data = await res.json();
+        const providers = data.providers || [];
+        const openCount = providers.filter(p => p.breaker_open).length;
+        if (meta) {
+          meta.textContent = openCount > 0
+            ? `${openCount} breaker(s) open · ${providers.length} provider(s)`
+            : `All ${providers.length} provider(s) healthy`;
+          meta.style.color = openCount > 0 ? 'var(--rose)' : 'var(--emerald)';
+        }
+        if (!providers.length) {
+          grid.innerHTML = '<div class="rule-tile"><div class="rule-top"><span class="rule-title">No providers</span><span class="status-chip">Idle</span></div><div class="rule-desc">No upstream LLM providers returned by <code>/admin/providers</code>.</div></div>';
+          return;
+        }
+        grid.innerHTML = providers.map(p => {
+          const isOpen = Boolean(p.breaker_open);
+          const configured = Boolean(p.configured);
+          const label = isOpen ? 'Breaker Open' : configured ? 'Healthy' : 'Not Configured';
+          const chipStyle = isOpen
+            ? 'background:rgba(244,63,94,.16);color:var(--rose);border-color:rgba(244,63,94,.35);'
+            : configured
+              ? 'background:rgba(16,185,129,.14);color:var(--emerald);border-color:rgba(16,185,129,.3);'
+              : 'color:var(--muted);';
+          const desc = p.base_url ? escapeHtml(p.base_url) : 'No base URL set';
+          return `<div class="rule-tile">
+            <div class="rule-top"><span class="rule-title" style="text-transform:capitalize;">${escapeHtml(p.provider || 'unknown')}</span><span class="status-chip" style="${chipStyle}">${label}</span></div>
+            <div class="rule-desc">${desc}</div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        console.error(e);
+        if (meta) meta.textContent = 'Offline';
+      }
+    }
+
     async function loadDashboard(notify = false) {
       const ws = getWorkspaceId();
       try {
@@ -1469,7 +1568,7 @@
         if (!res.ok) { markOffline(); return; }
         latestAudit = await res.json();
         renderAudit();
-        await Promise.all([loadOverrideStatus(), loadComplianceLogs()]);
+        await Promise.all([loadOverrideStatus(), loadComplianceLogs(), loadProviderStatus()]);
         if (notify) showToast('Dashboard refreshed', 'var(--accent)');
       } catch (e) {
         console.error(e);

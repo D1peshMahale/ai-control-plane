@@ -16,6 +16,10 @@ services:
         value: enforce
       - key: DEFAULT_MODEL
         value: gemini/gemini-3.5-flash-lite
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: WORKSPACE_API_KEYS
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY

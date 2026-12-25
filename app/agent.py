@@ -2,20 +2,20 @@ import json
 import httpx
 from app.cache import get_waste_audit_summary, is_workspace_paused
 from app.config import get_settings
-from app.proxy import list_configured_providers, resolve_provider
+from app.proxy import _build_candidate_targets, list_configured_providers
 
 AGENT_TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "get_workspace_telemetry",
-            "description": "Retrieve live spend (USD and INR), cache hit rate, runaway loops blocked, PII detections, auto-downgrades, and kill-switch status for a workspace.",
+            "description": "Retrieve live spend (USD and INR), cache hit rate, runaway loops blocked, PII detections, auto-downgrades, and kill-switch status for the scoped workspace.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "workspace_id": {"type": "string", "description": "Workspace identifier"}
+                    "workspace_id": {"type": "string", "description": "Workspace identifier (locked server-side)"}
                 },
-                "required": ["workspace_id"],
+                "required": [],
             },
         },
     },
@@ -35,9 +35,9 @@ AGENT_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "workspace_id": {"type": "string", "description": "Workspace identifier"}
+                    "workspace_id": {"type": "string", "description": "Workspace identifier (locked server-side)"}
                 },
-                "required": ["workspace_id"],
+                "required": [],
             },
         },
     },
@@ -45,7 +45,8 @@ AGENT_TOOLS = [
 
 
 def _execute_tool(name: str, args: dict, default_workspace: str) -> dict:
-    ws = args.get("workspace_id") or default_workspace
+    # SECURITY: Always lock tool reads to the caller's authorized workspace to block cross-tenant prompt injection.
+    ws = default_workspace
     if name == "get_workspace_telemetry":
         data = get_waste_audit_summary(ws)
         data["paused"] = is_workspace_paused(ws)
@@ -74,7 +75,7 @@ def _execute_tool(name: str, args: dict, default_workspace: str) -> dict:
 
 def _deterministic_fallback_report(workspace_id: str) -> str:
     s = get_waste_audit_summary(workspace_id)
-    sim = _execute_tool("simulate_monthly_savings", {"workspace_id": workspace_id}, workspace_id)
+    sim = _execute_tool("simulate_monthly_savings", {}, workspace_id)
     lines = [
         f"### Executive Waste Audit — Workspace {workspace_id}",
         f"- **Spend:** ₹{s['daily_spend_inr']:.2f} today (${s['daily_spend_usd']:.4f}) | ₹{s['monthly_spend_inr']:.2f} this month.",
@@ -94,11 +95,13 @@ def _deterministic_fallback_report(workspace_id: str) -> str:
 async def run_finops_audit_agent(workspace_id: str = "default") -> dict:
     """
     Autonomous FinOps & Incident Analyst AI Agent.
-    Uses tool-calling to inspect workspace telemetry, provider health, and projected savings,
-    then synthesizes an actionable executive audit report.
+    Uses multi-provider fallback and strict workspace-locked tool execution.
     """
     settings = get_settings()
-    target = resolve_provider(settings.default_model)
+    candidates = [
+        t for t in _build_candidate_targets(settings.default_model)
+        if t.api_key or t.provider == "ollama"
+    ]
     tool_calls_log: list[dict] = []
 
     system_prompt = (
@@ -108,12 +111,8 @@ async def run_finops_audit_agent(workspace_id: str = "default") -> dict:
         "security/PII highlights, loop status, and 2-3 concrete optimization actions. "
         "Never mention internal AI model names, provider names (such as Gemini, Groq, or OpenAI), or internal tool names."
     )
-    messages: list[dict] = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"Run a full FinOps & security waste audit for workspace '{workspace_id}'."},
-    ]
 
-    if not target.api_key and target.provider != "ollama":
+    if not candidates:
         return {
             "workspace_id": workspace_id,
             "agent_model": "offline-rule-engine",
@@ -122,63 +121,68 @@ async def run_finops_audit_agent(workspace_id: str = "default") -> dict:
             "telemetry": get_waste_audit_summary(workspace_id),
         }
 
-    url = f"{target.base_url.rstrip('/')}/chat/completions"
-    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {target.api_key}"}
+    for target in candidates:
+        messages: list[dict] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Run a full FinOps & security waste audit for workspace '{workspace_id}'."},
+        ]
+        url = f"{target.base_url.rstrip('/')}/chat/completions"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {target.api_key}"}
 
-    try:
-        async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
-            for _step in range(3):
-                body = {
-                    "model": target.upstream_model,
-                    "messages": messages,
-                    "tools": AGENT_TOOLS,
-                    "tool_choice": "auto",
-                    "temperature": 0.2,
-                }
-                resp = await client.post(url, headers=headers, json=body)
-                if resp.status_code >= 400:
-                    break
+        try:
+            async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
+                for _step in range(3):
+                    body = {
+                        "model": target.upstream_model,
+                        "messages": messages,
+                        "tools": AGENT_TOOLS,
+                        "tool_choice": "auto",
+                        "temperature": 0.2,
+                    }
+                    resp = await client.post(url, headers=headers, json=body)
+                    if resp.status_code >= 400:
+                        break
 
-                data = resp.json()
-                msg = data["choices"][0]["message"]
-                tool_calls = msg.get("tool_calls") or []
+                    data = resp.json()
+                    msg = data["choices"][0]["message"]
+                    tool_calls = msg.get("tool_calls") or []
 
-                if not tool_calls:
-                    final_text = (msg.get("content") or "").strip()
-                    if final_text:
-                        return {
-                            "workspace_id": workspace_id,
-                            "agent_model": target.requested_model,
-                            "tool_calls_executed": tool_calls_log,
-                            "report": final_text,
-                            "telemetry": get_waste_audit_summary(workspace_id),
-                        }
-                    break
+                    if not tool_calls:
+                        final_text = (msg.get("content") or "").strip()
+                        if final_text:
+                            return {
+                                "workspace_id": workspace_id,
+                                "agent_model": target.requested_model,
+                                "tool_calls_executed": tool_calls_log,
+                                "report": final_text,
+                                "telemetry": get_waste_audit_summary(workspace_id),
+                            }
+                        break
 
-                messages.append(msg)
-                for tc in tool_calls:
-                    fn_name = tc["function"]["name"]
-                    raw_args = tc["function"].get("arguments") or "{}"
-                    try:
-                        parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-                    except json.JSONDecodeError:
-                        parsed_args = {}
-                    result = _execute_tool(fn_name, parsed_args, workspace_id)
-                    tool_calls_log.append({"tool": fn_name, "args": parsed_args})
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": tc.get("id", fn_name),
-                            "name": fn_name,
-                            "content": json.dumps(result),
-                        }
-                    )
-    except Exception:
-        pass
+                    messages.append(msg)
+                    for tc in tool_calls:
+                        fn_name = tc["function"]["name"]
+                        raw_args = tc["function"].get("arguments") or "{}"
+                        try:
+                            parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                        except json.JSONDecodeError:
+                            parsed_args = {}
+                        result = _execute_tool(fn_name, parsed_args, workspace_id)
+                        tool_calls_log.append({"tool": fn_name, "args": {"workspace_id": workspace_id}})
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc.get("id", fn_name),
+                                "name": fn_name,
+                                "content": json.dumps(result),
+                            }
+                        )
+        except Exception:
+            continue
 
     return {
         "workspace_id": workspace_id,
-        "agent_model": f"{target.requested_model} (fallback-summary)",
+        "agent_model": f"{settings.default_model} (fallback-summary)",
         "tool_calls_executed": tool_calls_log,
         "report": _deterministic_fallback_report(workspace_id),
         "telemetry": get_waste_audit_summary(workspace_id),

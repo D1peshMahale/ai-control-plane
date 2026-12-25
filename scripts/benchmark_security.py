@@ -10,11 +10,10 @@ from app.secrets import inspect_and_scrub_messages
 
 CUSTOM_KEYWORDS = "Project Falcon,INTERNAL-CONFIDENTIAL"
 
-# (label, expected_positive, messages)
 DATASET = [
-    # --- Positives (should be caught) ---
     ("openai_proj_key", True, [{"role": "user", "content": "Use sk-proj-AbCdEf1234567890GhIjKlMnOpQrStUv"}]),
     ("openai_legacy_key", True, [{"role": "user", "content": "Key is sk-1234567890abcdefghij12345"}]),
+    ("stripe_live_key", True, [{"role": "user", "content": "Stripe sk_live_1234567890ABCDEF1234"}]),
     ("google_api_key", True, [{"role": "user", "content": "Maps key AIzaSyD1234567890abcdefghijklmno12345"}]),
     ("github_pat", True, [{"role": "user", "content": "Token ghp_1234567890abcdefABCDEF1234567890abcd"}]),
     ("aws_key", True, [{"role": "user", "content": "AWS AKIAIOSFODNN7EXAMPLE in prod"}]),
@@ -44,7 +43,6 @@ DATASET = [
             }
         ],
     ),
-    # --- Negatives (benign prompts, should NOT trigger false alarms) ---
     ("benign_order_12digit", False, [{"role": "user", "content": "Order ID 123456789012 was delivered yesterday."}]),
     ("benign_epoch_ms", False, [{"role": "user", "content": "Timestamp 1735055400123 logged in analytics."}]),
     ("benign_invoice_num", False, [{"role": "user", "content": "Invoice #20261224001 paid via NEFT."}]),
@@ -65,7 +63,6 @@ def main() -> None:
     missed = []
     false_alarms = []
 
-    # Warmup
     inspect_and_scrub_messages(DATASET[0][2], mode="redact")
 
     start = time.perf_counter()

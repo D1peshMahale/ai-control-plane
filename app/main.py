@@ -1,3 +1,4 @@
+import uuid
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -7,11 +8,15 @@ from app.routes import admin_router, router
 
 settings = get_settings()
 
-app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.4.0")
+app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.5.0")
 
 
 @app.middleware("http")
-async def enforce_max_request_size(request: Request, call_next):
+async def request_trace_and_size_guard(request: Request, call_next):
+    # Attach a consistent trace_id across logs, responses, and audits
+    trace_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    request.state.trace_id = trace_id
+
     max_bytes = get_settings().max_request_bytes
     if max_bytes > 0 and request.method in ("POST", "PUT", "PATCH"):
         content_len = request.headers.get("content-length")
@@ -19,14 +24,25 @@ async def enforce_max_request_size(request: Request, call_next):
             return JSONResponse(
                 status_code=413,
                 content={"detail": f"Request payload too large (max {max_bytes} bytes)"},
+                headers={"X-Request-Id": trace_id},
             )
-        body = await request.body()
-        if len(body) > max_bytes:
-            return JSONResponse(
-                status_code=413,
-                content={"detail": f"Request payload too large (max {max_bytes} bytes)"},
-            )
-    return await call_next(request)
+        # Stream-count body bytes so spoofed/missing Content-Length cannot OOM the worker
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > max_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": f"Request payload too large (max {max_bytes} bytes)"},
+                    headers={"X-Request-Id": trace_id},
+                )
+            chunks.append(chunk)
+        request._body = b"".join(chunks)
+
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = trace_id
+    return response
 
 
 app.include_router(admin_router)
@@ -53,6 +69,7 @@ async def root():
 async def api_info():
     return {
         "service": "DHM Intelligence",
+        "version": "0.5.0",
         "docs": "/docs",
         "health": "/health",
         "dashboard": "/dashboard/",

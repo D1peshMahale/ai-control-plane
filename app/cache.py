@@ -2,16 +2,44 @@ import hashlib
 import json
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 import redis
 from app.config import get_settings
 
 _redis_client: redis.Redis | None = None
-_redis_available: bool | None = None
+_redis_last_fail_ts: float = 0.0
 _mem_lock = threading.Lock()
 
-# In-memory fallback stores (used automatically when local Redis is unavailable)
+# Atomic check-and-increment Lua script for budget reservation (avoids parallel race/rollback)
+_RESERVE_BUDGET_LUA = """
+local day_key = KEYS[1]
+local month_key = KEYS[2]
+local est = tonumber(ARGV[1])
+local day_limit = tonumber(ARGV[2])
+local month_limit = tonumber(ARGV[3])
+local day_ttl = tonumber(ARGV[4])
+local month_ttl = tonumber(ARGV[5])
+
+local cur_day = tonumber(redis.call('GET', day_key) or '0')
+local cur_month = tonumber(redis.call('GET', month_key) or '0')
+
+if (cur_day + est) > day_limit then
+    return {0, 'DAILY'}
+end
+if (cur_month + est) > month_limit then
+    return {0, 'MONTHLY'}
+end
+
+redis.call('INCRBYFLOAT', day_key, est)
+redis.call('EXPIRE', day_key, day_ttl)
+redis.call('INCRBYFLOAT', month_key, est)
+redis.call('EXPIRE', month_key, month_ttl)
+return {1, 'OK'}
+"""
+
+# In-memory fallback stores
 _mem_cache: dict[str, tuple[float, str]] = {}
 _mem_loop_hashes: dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
 _mem_session_timestamps: dict[str, deque] = defaultdict(deque)
@@ -21,7 +49,10 @@ _mem_tokens: dict[str, int] = defaultdict(int)
 _mem_paused: dict[str, bool] = {}
 _mem_mode: dict[str, str] = {}
 _mem_overrides: dict[str, dict] = {}
-_mem_compliance_logs: deque = deque(maxlen=1000)
+_mem_compliance_logs: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
+_mem_compliance_last_hash: dict[str, str] = {}
+_mem_provider_failures: dict[str, int] = defaultdict(int)
+_mem_provider_open_until: dict[str, float] = {}
 VALID_ENFORCEMENT_MODES = ("monitor", "redact", "enforce")
 
 _mem_audit: dict[str, dict] = defaultdict(
@@ -55,29 +86,44 @@ def reset_memory_state() -> None:
         _mem_mode.clear()
         _mem_overrides.clear()
         _mem_compliance_logs.clear()
+        _mem_compliance_last_hash.clear()
+        _mem_provider_failures.clear()
+        _mem_provider_open_until.clear()
         _mem_audit.clear()
 
 
 def get_redis() -> redis.Redis | None:
-    global _redis_client, _redis_available
-    if _redis_available is False:
+    global _redis_client, _redis_last_fail_ts
+    settings = get_settings()
+    if _redis_client is not None:
+        return _redis_client
+
+    # Retry cooldown instead of permanently locking Redis offline after a single blip
+    now = time.time()
+    if _redis_last_fail_ts and (now - _redis_last_fail_ts) < settings.redis_retry_interval_seconds:
         return None
-    if _redis_client is None:
-        settings = get_settings()
-        try:
-            client = redis.Redis.from_url(
-                settings.redis_url,
-                decode_responses=True,
-                socket_connect_timeout=0.3,
-                socket_timeout=0.3,
-            )
-            client.ping()
-            _redis_client = client
-            _redis_available = True
-        except Exception:
-            _redis_available = False
-            return None
-    return _redis_client
+
+    try:
+        client = redis.Redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=0.3,
+            socket_timeout=0.3,
+        )
+        client.ping()
+        _redis_client = client
+        _redis_last_fail_ts = 0.0
+        return _redis_client
+    except Exception:
+        _redis_client = None
+        _redis_last_fail_ts = now
+        return None
+
+
+def _mark_redis_failed() -> None:
+    global _redis_client, _redis_last_fail_ts
+    _redis_client = None
+    _redis_last_fail_ts = time.time()
 
 
 def check_fail_mode_backend() -> tuple[bool, str]:
@@ -87,6 +133,65 @@ def check_fail_mode_backend() -> tuple[bool, str]:
         return False, "Control plane fail_mode is closed and Redis backend is unavailable"
     return True, "OK"
 
+
+# --- Per-provider circuit breaker ---
+
+def is_provider_open(provider: str) -> bool:
+    """Return True if a provider's circuit breaker is currently open (temporarily bypassed)."""
+    key = f"cc:breaker:open:{provider}"
+    r = get_redis()
+    if r is not None:
+        try:
+            return r.exists(key) == 1
+        except Exception:
+            _mark_redis_failed()
+    with _mem_lock:
+        open_until = _mem_provider_open_until.get(provider, 0.0)
+        if open_until > time.time():
+            return True
+        _mem_provider_open_until.pop(provider, None)
+        return False
+
+
+def record_provider_failure(provider: str) -> None:
+    """Increment consecutive failures and open the provider breaker once threshold is hit."""
+    settings = get_settings()
+    threshold = max(1, settings.provider_breaker_threshold)
+    cooldown = max(5, settings.provider_breaker_cooldown_seconds)
+    fail_key = f"cc:breaker:fail:{provider}"
+    open_key = f"cc:breaker:open:{provider}"
+    r = get_redis()
+    if r is not None:
+        try:
+            count = r.incr(fail_key)
+            r.expire(fail_key, cooldown * 2)
+            if int(count) >= threshold:
+                r.setex(open_key, cooldown, "1")
+                r.delete(fail_key)
+            return
+        except Exception:
+            _mark_redis_failed()
+    with _mem_lock:
+        _mem_provider_failures[provider] += 1
+        if _mem_provider_failures[provider] >= threshold:
+            _mem_provider_open_until[provider] = time.time() + cooldown
+            _mem_provider_failures[provider] = 0
+
+
+def record_provider_success(provider: str) -> None:
+    """Reset consecutive failure count after a successful provider call."""
+    r = get_redis()
+    if r is not None:
+        try:
+            r.delete(f"cc:breaker:fail:{provider}")
+            return
+        except Exception:
+            _mark_redis_failed()
+    with _mem_lock:
+        _mem_provider_failures[provider] = 0
+
+
+# --- Response Cache ---
 
 def cache_key(workspace_id: str, model: str, messages: list) -> str:
     payload = json.dumps(
@@ -104,7 +209,7 @@ def get_cached(workspace_id: str, model: str, messages: list) -> dict | None:
             val = r.get(key)
             return json.loads(val) if val else None
         except Exception:
-            pass
+            _mark_redis_failed()
 
     entry = _mem_cache.get(key)
     if entry:
@@ -133,10 +238,12 @@ def set_cached(
             r.setex(key, ttl_sec, serialized)
             return
         except Exception:
-            pass
+            _mark_redis_failed()
 
     _mem_cache[key] = (time.time() + ttl_sec, serialized)
 
+
+# --- Spend, Atomic Reservation & Tokens ---
 
 def _day_month_keys(workspace_id: str, prefix: str = "spend") -> tuple[str, str]:
     now = datetime.now(timezone.utc)
@@ -146,7 +253,6 @@ def _day_month_keys(workspace_id: str, prefix: str = "spend") -> tuple[str, str]
 
 
 def get_spend(workspace_id: str) -> tuple[float, float]:
-    """Return (daily_spend_usd, monthly_spend_usd) for a workspace."""
     day_key, month_key = _day_month_keys(workspace_id, "spend")
     r = get_redis()
     if r is not None:
@@ -155,14 +261,13 @@ def get_spend(workspace_id: str) -> tuple[float, float]:
             m_val = float(r.get(month_key) or 0.0)
             return round(d_val, 8), round(m_val, 8)
         except Exception:
-            pass
+            _mark_redis_failed()
 
     with _mem_lock:
         return round(_mem_spend[day_key], 8), round(_mem_spend[month_key], 8)
 
 
 def add_spend(workspace_id: str, cost_usd: float) -> tuple[float, float]:
-    """Increment (or adjust) daily and monthly spend and return updated totals."""
     if cost_usd == 0:
         return get_spend(workspace_id)
 
@@ -178,7 +283,7 @@ def add_spend(workspace_id: str, cost_usd: float) -> tuple[float, float]:
             d_val, _, m_val, _ = pipe.execute()
             return round(max(0.0, float(d_val)), 8), round(max(0.0, float(m_val)), 8)
         except Exception:
-            pass
+            _mark_redis_failed()
 
     with _mem_lock:
         _mem_spend[day_key] = max(0.0, _mem_spend[day_key] + cost_usd)
@@ -192,10 +297,7 @@ def reserve_budget(
     daily_limit: float,
     monthly_limit: float,
 ) -> tuple[bool, str]:
-    """
-    Atomically reserve estimated call cost before upstream execution so parallel requests
-    cannot overshoot daily or monthly budgets.
-    """
+    """Atomically check and reserve budget using Lua on Redis (or lock in-memory)."""
     if est_cost_usd <= 0:
         return True, "OK"
 
@@ -203,21 +305,24 @@ def reserve_budget(
     r = get_redis()
     if r is not None:
         try:
-            pipe = r.pipeline()
-            pipe.incrbyfloat(day_key, est_cost_usd)
-            pipe.expire(day_key, 86400 * 2)
-            pipe.incrbyfloat(month_key, est_cost_usd)
-            pipe.expire(month_key, 86400 * 35)
-            new_daily, _, new_monthly, _ = pipe.execute()
-            if float(new_daily) > daily_limit:
-                add_spend(workspace_id, -est_cost_usd)
+            allowed, reason = r.eval(
+                _RESERVE_BUDGET_LUA,
+                2,
+                day_key,
+                month_key,
+                est_cost_usd,
+                daily_limit,
+                monthly_limit,
+                86400 * 2,
+                86400 * 35,
+            )
+            if int(allowed) == 1:
+                return True, "OK"
+            if reason == "DAILY":
                 return False, f"Daily budget limit (${daily_limit:.2f}) exceeded by concurrent request"
-            if float(new_monthly) > monthly_limit:
-                add_spend(workspace_id, -est_cost_usd)
-                return False, f"Monthly budget limit (${monthly_limit:.2f}) exceeded by concurrent request"
-            return True, "OK"
+            return False, f"Monthly budget limit (${monthly_limit:.2f}) exceeded by concurrent request"
         except Exception:
-            pass
+            _mark_redis_failed()
 
     with _mem_lock:
         cur_d = _mem_spend[day_key]
@@ -232,27 +337,24 @@ def reserve_budget(
 
 
 def settle_budget_reservation(workspace_id: str, reserved_usd: float, actual_usd: float) -> None:
-    """Reconcile a pre-call budget reservation with actual spend (or 0.0 on failure)."""
     delta = round(actual_usd - reserved_usd, 8)
     if delta != 0:
         add_spend(workspace_id, delta)
 
 
 def get_tokens(workspace_id: str) -> tuple[int, int]:
-    """Return (daily_tokens, monthly_tokens) for a workspace."""
     day_key, month_key = _day_month_keys(workspace_id, "tokens")
     r = get_redis()
     if r is not None:
         try:
             return int(r.get(day_key) or 0), int(r.get(month_key) or 0)
         except Exception:
-            pass
+            _mark_redis_failed()
     with _mem_lock:
         return int(_mem_tokens[day_key]), int(_mem_tokens[month_key])
 
 
 def add_tokens(workspace_id: str, tokens: int) -> tuple[int, int]:
-    """Increment daily and monthly token usage."""
     if tokens <= 0:
         return get_tokens(workspace_id)
     day_key, month_key = _day_month_keys(workspace_id, "tokens")
@@ -267,7 +369,7 @@ def add_tokens(workspace_id: str, tokens: int) -> tuple[int, int]:
             d_val, _, m_val, _ = pipe.execute()
             return int(d_val), int(m_val)
         except Exception:
-            pass
+            _mark_redis_failed()
     with _mem_lock:
         _mem_tokens[day_key] += tokens
         _mem_tokens[month_key] += tokens
@@ -275,7 +377,7 @@ def add_tokens(workspace_id: str, tokens: int) -> tuple[int, int]:
 
 
 def check_rate_limit(actor_key: str) -> tuple[bool, str]:
-    """Per-key / per-workspace sliding-window rate limit (requests per minute)."""
+    """Per-key / per-workspace sliding-window rate limit with unique member IDs."""
     settings = get_settings()
     limit = settings.rate_limit_per_minute
     if limit <= 0:
@@ -283,6 +385,7 @@ def check_rate_limit(actor_key: str) -> tuple[bool, str]:
 
     now = time.time()
     cutoff = now - 60.0
+    member = f"{now}:{uuid.uuid4().hex[:6]}"
     key = f"cc:ratelimit:{actor_key}"
 
     r = get_redis()
@@ -290,7 +393,7 @@ def check_rate_limit(actor_key: str) -> tuple[bool, str]:
         try:
             pipe = r.pipeline()
             pipe.zremrangebyscore(key, 0, cutoff)
-            pipe.zadd(key, {f"{now}": now})
+            pipe.zadd(key, {member: now})
             pipe.zcard(key)
             pipe.expire(key, 120)
             _, _, count, _ = pipe.execute()
@@ -298,7 +401,7 @@ def check_rate_limit(actor_key: str) -> tuple[bool, str]:
                 return False, f"Rate limit exceeded ({limit} requests/minute)"
             return True, "OK"
         except Exception:
-            pass
+            _mark_redis_failed()
 
     with _mem_lock:
         dq = _mem_rate_timestamps[key]
@@ -310,13 +413,14 @@ def check_rate_limit(actor_key: str) -> tuple[bool, str]:
     return True, "OK"
 
 
+# --- Manager Override ---
+
 def set_manager_override(
     workspace_id: str,
     manager_id: str,
     reason: str,
     ttl_minutes: int = 30,
 ) -> dict:
-    """Grant a temporary, logged budget override that expires automatically."""
     ttl_sec = max(60, int(ttl_minutes) * 60)
     expires_at = time.time() + ttl_sec
     record = {
@@ -332,7 +436,7 @@ def set_manager_override(
         try:
             r.setex(key, ttl_sec, json.dumps(record))
         except Exception:
-            pass
+            _mark_redis_failed()
     with _mem_lock:
         _mem_overrides[workspace_id] = record
     record_compliance_event(
@@ -346,7 +450,6 @@ def set_manager_override(
 
 
 def get_active_override(workspace_id: str) -> dict | None:
-    """Return active manager override for a workspace, or None if expired/absent."""
     key = f"cc:override:{workspace_id}"
     r = get_redis()
     if r is not None:
@@ -357,7 +460,7 @@ def get_active_override(workspace_id: str) -> dict | None:
                 if float(rec.get("expires_at", 0)) > time.time():
                     return rec
         except Exception:
-            pass
+            _mark_redis_failed()
     with _mem_lock:
         rec = _mem_overrides.get(workspace_id)
         if rec:
@@ -366,6 +469,8 @@ def get_active_override(workspace_id: str) -> dict | None:
             _mem_overrides.pop(workspace_id, None)
     return None
 
+
+# --- Per-Workspace Hash-Chained Compliance Logs ---
 
 def record_compliance_event(
     workspace_id: str,
@@ -376,13 +481,32 @@ def record_compliance_event(
     model: str = "",
     unknown_model: bool = False,
     detail: str = "",
+    trace_id: str | None = None,
 ) -> dict:
     """
-    Record metadata-only audit event (who, when, data types, action taken).
+    Record tamper-evident, metadata-only audit event scoped per workspace.
+    Links each record to prev_hash via SHA-256 so log tampering is detectable.
     NEVER stores raw prompts or raw sensitive text.
     """
+    ws_key = f"cc:compliance:logs:{workspace_id}"
+    hash_key = f"cc:compliance:lasthash:{workspace_id}"
+    prev_hash = "0" * 64
+
+    r = get_redis()
+    if r is not None:
+        try:
+            stored = r.get(hash_key)
+            if stored:
+                prev_hash = stored
+        except Exception:
+            _mark_redis_failed()
+    else:
+        with _mem_lock:
+            prev_hash = _mem_compliance_last_hash.get(workspace_id, "0" * 64)
+
     event = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "trace_id": trace_id or "",
         "workspace_id": workspace_id,
         "actor": actor,
         "data_types": sorted(set(data_types or [])),
@@ -390,17 +514,26 @@ def record_compliance_event(
         "model": model,
         "unknown_model": unknown_model,
         "detail": detail[:200],
+        "prev_hash": prev_hash,
     }
+    canonical = json.dumps(event, sort_keys=True, separators=(",", ":"))
+    event["record_hash"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     serialized = json.dumps(event)
-    r = get_redis()
+
     if r is not None:
         try:
-            r.lpush("cc:compliance:logs", serialized)
-            r.ltrim("cc:compliance:logs", 0, 999)
+            pipe = r.pipeline()
+            pipe.lpush(ws_key, serialized)
+            pipe.ltrim(ws_key, 0, 999)
+            pipe.sadd("cc:compliance:workspaces", workspace_id)
+            pipe.set(hash_key, event["record_hash"])
+            pipe.execute()
         except Exception:
-            pass
+            _mark_redis_failed()
+
     with _mem_lock:
-        _mem_compliance_logs.appendleft(event)
+        _mem_compliance_logs[workspace_id].appendleft(event)
+        _mem_compliance_last_hash[workspace_id] = event["record_hash"]
     return event
 
 
@@ -411,19 +544,32 @@ def get_compliance_events(
     data_type: str | None = None,
     limit: int = 100,
 ) -> list[dict]:
-    """Filter metadata-only compliance audit logs for executive review or CSV export."""
+    """Filter per-workspace metadata-only compliance audit logs."""
     events: list[dict] = []
     r = get_redis()
     if r is not None:
         try:
-            raw_list = r.lrange("cc:compliance:logs", 0, 999)
-            events = [json.loads(x) for x in raw_list]
+            if workspace_id:
+                raw_list = r.lrange(f"cc:compliance:logs:{workspace_id}", 0, 999)
+                events = [json.loads(x) for x in raw_list]
+            else:
+                ws_list = sorted(r.smembers("cc:compliance:workspaces") or [])
+                for ws in ws_list:
+                    raw_list = r.lrange(f"cc:compliance:logs:{ws}", 0, 199)
+                    events.extend(json.loads(x) for x in raw_list)
+                events.sort(key=lambda e: e.get("timestamp", ""), reverse=True)
         except Exception:
+            _mark_redis_failed()
             events = []
 
     if not events:
         with _mem_lock:
-            events = list(_mem_compliance_logs)
+            if workspace_id:
+                events = list(_mem_compliance_logs.get(workspace_id, ()))
+            else:
+                for dq in _mem_compliance_logs.values():
+                    events.extend(list(dq))
+                events.sort(key=lambda e: e.get("timestamp", ""), reverse=True)
 
     filtered: list[dict] = []
     for ev in events:
@@ -439,6 +585,8 @@ def get_compliance_events(
     return filtered
 
 
+# --- Two-Layer Runaway Loop Circuit Breaker ---
+
 def _record_request_hash(workspace_id: str, message_hash: str) -> list[str]:
     settings = get_settings()
     key = f"cc:loop:{workspace_id}"
@@ -450,7 +598,7 @@ def _record_request_hash(workspace_id: str, message_hash: str) -> list[str]:
             r.expire(key, 3600)
             return r.lrange(key, 0, -1)
         except Exception:
-            pass
+            _mark_redis_failed()
 
     dq = _mem_loop_hashes[key]
     dq.append(message_hash)
@@ -460,13 +608,13 @@ def _record_request_hash(workspace_id: str, message_hash: str) -> list[str]:
 
 
 def _check_session_velocity(workspace_id: str, session_id: str | None) -> bool:
-    """Detect high-velocity agent loops (> max_calls_per_minute in a 60s sliding window)."""
     settings = get_settings()
     if not session_id:
         return False
 
     now = time.time()
     cutoff = now - 60.0
+    member = f"{now}:{uuid.uuid4().hex[:6]}"
     key = f"cc:vel:{workspace_id}:{session_id}"
 
     r = get_redis()
@@ -474,13 +622,13 @@ def _check_session_velocity(workspace_id: str, session_id: str | None) -> bool:
         try:
             pipe = r.pipeline()
             pipe.zremrangebyscore(key, 0, cutoff)
-            pipe.zadd(key, {f"{now}": now})
+            pipe.zadd(key, {member: now})
             pipe.zcard(key)
             pipe.expire(key, 120)
             _, _, count, _ = pipe.execute()
             return int(count) > settings.max_calls_per_minute
         except Exception:
-            pass
+            _mark_redis_failed()
 
     dq = _mem_session_timestamps[key]
     dq.append(now)
@@ -494,11 +642,6 @@ def check_runaway_loop(
     message_hash: str,
     session_id: str | None = None,
 ) -> tuple[bool, str]:
-    """
-    Two-layer agent circuit breaker:
-    1. Session velocity cap (catches fast tool-calling loops with changing payloads)
-    2. Repeated identical prompt ratio
-    """
     settings = get_settings()
     if not settings.enable_loop_detection:
         return False, "OK"
@@ -522,6 +665,8 @@ def is_runaway_loop(workspace_id: str, message_hash: str) -> bool:
     blocked, _ = check_runaway_loop(workspace_id, message_hash)
     return blocked
 
+
+# --- Audit Telemetry (Redis + In-Memory Parity) ---
 
 def record_audit_event(
     workspace_id: str,
@@ -562,10 +707,14 @@ def record_audit_event(
                 pipe.hincrby(key, "fallbacks_used", 1)
             if spend_usd > 0:
                 pipe.hincrbyfloat(key, "total_spend_usd", spend_usd)
+            if provider:
+                pipe.hincrby(f"cc:audit:{workspace_id}:providers", provider, 1)
+            if model:
+                pipe.hincrby(f"cc:audit:{workspace_id}:models", model, 1)
             pipe.execute()
             return
         except Exception:
-            pass
+            _mark_redis_failed()
 
     stats = _mem_audit[workspace_id]
     stats["total_requests"] += 1
@@ -602,7 +751,7 @@ def set_workspace_paused(workspace_id: str, paused: bool) -> bool:
                 r.delete(key)
             return paused
         except Exception:
-            pass
+            _mark_redis_failed()
     _mem_paused[workspace_id] = paused
     return paused
 
@@ -614,7 +763,7 @@ def is_workspace_paused(workspace_id: str) -> bool:
         try:
             return r.get(key) == "1"
         except Exception:
-            pass
+            _mark_redis_failed()
     return bool(_mem_paused.get(workspace_id, False))
 
 
@@ -634,14 +783,16 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
     pii_detections = 0
     auto_downgrades = 0
     fallbacks_used = 0
-    provider_counts: dict = {}
-    model_counts: dict = {}
+    provider_counts: dict[str, int] = {}
+    model_counts: dict[str, int] = {}
 
     loaded_from_redis = False
     r = get_redis()
     if r is not None:
         try:
             raw = r.hgetall(f"cc:audit:{workspace_id}") or {}
+            raw_prov = r.hgetall(f"cc:audit:{workspace_id}:providers") or {}
+            raw_mod = r.hgetall(f"cc:audit:{workspace_id}:models") or {}
             total_requests = int(raw.get("total_requests", 0))
             cache_hits = int(raw.get("cache_hits", 0))
             cache_savings = round(float(raw.get("estimated_cache_savings_usd", 0.0)), 6)
@@ -652,9 +803,11 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
             pii_detections = int(raw.get("pii_detections", 0))
             auto_downgrades = int(raw.get("auto_downgrades", 0))
             fallbacks_used = int(raw.get("fallbacks_used", 0))
+            provider_counts = {k: int(v) for k, v in raw_prov.items()}
+            model_counts = {k: int(v) for k, v in raw_mod.items()}
             loaded_from_redis = True
         except Exception:
-            pass
+            _mark_redis_failed()
 
     if not loaded_from_redis:
         stats = _mem_audit[workspace_id]
@@ -709,7 +862,6 @@ def get_waste_audit_summary(workspace_id: str) -> dict:
 
 
 def get_enforcement_mode() -> str:
-    """Return the active enforcement mode (monitor, redact, enforce)."""
     r = get_redis()
     if r is not None:
         try:
@@ -717,7 +869,7 @@ def get_enforcement_mode() -> str:
             if val and val.lower() in VALID_ENFORCEMENT_MODES:
                 return val.lower()
         except Exception:
-            pass
+            _mark_redis_failed()
     mem_val = _mem_mode.get("mode")
     if mem_val and mem_val in VALID_ENFORCEMENT_MODES:
         return mem_val
@@ -725,7 +877,6 @@ def get_enforcement_mode() -> str:
 
 
 def set_enforcement_mode(mode: str) -> str:
-    """Persist a live enforcement mode override (no restart needed)."""
     clean = mode.strip().lower()
     if clean not in VALID_ENFORCEMENT_MODES:
         raise ValueError(f"Invalid mode: {mode}")
@@ -734,6 +885,6 @@ def set_enforcement_mode(mode: str) -> str:
         try:
             r.set("cc:config:enforcement_mode", clean)
         except Exception:
-            pass
+            _mark_redis_failed()
     _mem_mode["mode"] = clean
     return clean

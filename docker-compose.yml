@@ -3,7 +3,6 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     restart: unless-stopped
-    # Locked down: no public host port exposed; only reachable on the internal Docker network
     volumes:
       - redis_data:/data
 
