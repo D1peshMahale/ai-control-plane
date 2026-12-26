@@ -1590,7 +1590,12 @@
       const ws = getWorkspaceId();
       try {
         const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}`, { headers: adminHeaders() });
-        if (res.status === 401) { navigateTo('admin'); return; }
+        if (res.status === 401) {
+          const chip = document.getElementById('adminStatusChip');
+          if (chip) chip.textContent = 'Token Required';
+          if (notify) { navigateTo('admin'); showToast('Admin token required — unlock in Admin Access', 'var(--rose)'); }
+          return;
+        }
         if (!res.ok) { markOffline(); return; }
         latestAudit = await res.json();
         renderAudit();
