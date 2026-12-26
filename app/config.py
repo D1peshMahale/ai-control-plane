@@ -77,8 +77,12 @@ class Settings(BaseSettings):
     loop_similarity_threshold: float = 0.92
     max_calls_per_minute: int = 30
 
-    # Optional alerting
+    # Optional alerting (Slack, Discord, or generic JSON webhook)
     slack_webhook_url: str = ""
+    discord_webhook_url: str = ""
+    alert_webhook_url: str = ""
+    # Explicitly allow in-memory fallback in production (for free-tier demos only)
+    allow_in_memory_prod: bool = False
     usd_to_inr_rate: float = 92.34
 
     class Config:

@@ -8,7 +8,7 @@ from app.routes import admin_router, router
 
 settings = get_settings()
 
-app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.5.0")
+app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.6.0")
 
 
 @app.middleware("http")
@@ -69,7 +69,7 @@ async def root():
 async def api_info():
     return {
         "service": "DHM Intelligence",
-        "version": "0.5.0",
+        "version": "0.6.0",
         "docs": "/docs",
         "health": "/health",
         "dashboard": "/dashboard/",

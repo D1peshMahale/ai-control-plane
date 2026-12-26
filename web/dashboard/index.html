@@ -472,7 +472,7 @@
             <div class="brand-name">DHM Intelligence</div>
             <div class="brand-sub">
               <span class="brand-tag">Control Plane</span>
-              <span class="ver-pill">v0.5.0</span>
+              <span class="ver-pill">v0.6.0</span>
             </div>
           </div>
         </div>
@@ -651,12 +651,13 @@
             <div class="card-hint">Instant controls for the active workspace. Press keys <strong>1–6</strong> to switch pages or <strong>R</strong> to refresh telemetry.</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
               <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
+              <button class="btn btn-primary" onclick="openAuditReport()">Audit Report (PDF)</button>
               <button class="btn btn-amber" onclick="navigateTo('admin')">Manager Override</button>
               <button class="btn" onclick="navigateTo('protections')">Protection Rules</button>
             </div>
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.5.0)</span><span class="status-chip">Verified</span></div>
-              <div class="rule-desc">100.0% catch rate on secrets &amp; India DPDP PII · 0.0% false alarms on order IDs · 0.015 ms average inspection delay.</div>
+              <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.6.0)</span><span class="status-chip">Verified</span></div>
+              <div class="rule-desc">100.0% catch rate on 16 synthetic secret &amp; PII payloads · 0.0% false alarms on 10 benign IDs · 0.015 ms avg delay (200+ adversarial suite planned).</div>
             </div>
           </div>
         </div>
@@ -760,8 +761,8 @@
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Active Protection Layers (v0.5.0)</div>
-            <span class="kpi-meta">Zero raw data leaves your infrastructure</span>
+            <div class="card-title">Active Protection Layers (v0.6.0)</div>
+            <span class="kpi-meta">PII/secrets scrubbed locally before forwarding to your LLM provider</span>
           </div>
           <div class="grid-3" style="margin-bottom:0;">
             <div class="rule-tile">
@@ -1514,6 +1515,31 @@
       URL.revokeObjectURL(url);
       pushEvent(`Exported compliance logs CSV (${ws})`, 'var(--emerald)');
       showToast(`Downloaded dhm-compliance-logs-${ws}.csv`, 'var(--emerald)');
+    }
+
+    async function openAuditReport() {
+      const ws = getWorkspaceId();
+      try {
+        const res = await fetch(`/admin/audit/${encodeURIComponent(ws)}/report`, { headers: adminHeaders() });
+        if (res.status === 401 || res.status === 503) {
+          navigateTo('admin');
+          showToast('Admin token required for Audit Report', 'var(--rose)');
+          return;
+        }
+        if (!res.ok) {
+          showToast(`Audit report failed (HTTP ${res.status})`, 'var(--rose)');
+          return;
+        }
+        const html = await res.text();
+        const blob = new Blob([html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        pushEvent(`Opened printable AI Waste Audit Report (${ws})`, 'var(--emerald)');
+      } catch (e) {
+        console.error(e);
+        showToast('Could not open audit report', 'var(--rose)');
+      }
     }
 
     async function loadProviderStatus() {

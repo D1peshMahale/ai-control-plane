@@ -1,8 +1,18 @@
 # DHM Intelligence — AI Control Plane
 
-A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** by **DHM Intelligence** (MIT License). This **One-For-All v0.5.0** edition lives in `D:\Projects\One-For-All` with all security, multi-tenant, Redis, and schema upgrades applied while keeping the original `D:\Projects\ai-control-plane` untouched.
+A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** by **DHM Intelligence** (MIT License). **Version `0.6.0`** adds printable AI Waste Audit reports, multi-channel webhook alerts, a drop-in LiteLLM guardrail plugin, and `SECURITY.md` with honest data-flow disclosures.
 
-## What Was Upgraded in v0.5.0 (One-For-All Edition)
+> **Honest Data-Flow:** Secrets and Indian PII are redacted locally before prompts are forwarded to the upstream LLM provider you configure (Gemini, Groq, OpenRouter, OpenAI, or local Ollama). Compliance logs store metadata only — zero raw prompt text or secret values are stored.
+
+## What's New in v0.6.0 (Sales & Trust Edition)
+
+- **Printable 7-Day AI Waste Audit Report (`GET /admin/audit/{workspace_id}/report`):** One-click **Audit Report (PDF)** button in the dashboard showing spend in `₹` and `$`, projected 30-day burn, cache savings, caught PII/secrets, model traffic, and circuit-breaker health.
+- **Slack, Discord & Generic Webhook Alerts (`app/alerts.py`):** Non-blocking alerts with cooldown deduplication; wired to the Kill Switch and `POST /admin/alerts/test`.
+- **Drop-In LiteLLM Guardrail Plugin (`plugins/litellm_guardrail.py`):** Lets teams already using LiteLLM add DHM's local secret/PII scrubber and velocity/loop breaker in minutes without replacing their gateway.
+- **Trust Policy (`SECURITY.md`):** Clear production checklist, honest data-flow statement, and transparent known limitations.
+- **Optional Production Flag (`ALLOW_IN_MEMORY_PROD`):** Documents when Redis is required vs. free-tier demos.
+
+## What Was Upgraded in v0.5.0
 
 - **Fail-closed production auth (`app/routes.py`):** Rejects `/admin/*` if `ADMIN_TOKEN` is unset and rejects spoofable `X-Workspace-Id` headers if `WORKSPACE_API_KEYS` is unset when `APP_ENV=production`.
 - **Cross-tenant agent lock + fallback (`app/agent.py`):** Locks FinOps AI Agent tool calls to the authorized workspace (blocking prompt-injection cross-tenant reads) and adds multi-provider fallback.

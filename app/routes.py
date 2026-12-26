@@ -175,7 +175,17 @@ async def run_agent_audit(workspace_id: str):
 @admin_router.post("/workspaces/{workspace_id}/pause")
 async def pause_workspace(workspace_id: str):
     """Emergency Kill Switch: immediately block all LLM calls for this workspace."""
+    from app.alerts import send_alert
+
     set_workspace_paused(workspace_id, True)
+    send_alert(
+        event_type="kill_switch_triggered",
+        title="Emergency Kill Switch Activated",
+        detail="All LLM calls for this workspace are paused (HTTP 423).",
+        workspace_id=workspace_id,
+        severity="critical",
+        cooldown_seconds=10,
+    )
     return {"workspace_id": workspace_id, "paused": True, "status": "killed"}
 
 
@@ -275,18 +285,123 @@ async def providers_status():
 
 
 @admin_router.post("/alerts/test")
-async def test_slack_alert():
-    """Send a test notification to the configured SLACK_WEBHOOK_URL."""
-    from app.proxy import _send_slack_alert
+async def test_webhook_alert():
+    """Send a test notification to configured Slack, Discord, or generic webhook URLs."""
+    from app.alerts import alerts_configured, send_alert
 
-    settings = get_settings()
-    if not settings.slack_webhook_url:
+    cfg = alerts_configured()
+    if not any(cfg.values()):
         raise HTTPException(
             status_code=400,
-            detail="SLACK_WEBHOOK_URL is not configured in .env",
+            detail="Set SLACK_WEBHOOK_URL, DISCORD_WEBHOOK_URL, or ALERT_WEBHOOK_URL in .env",
         )
-    await _send_slack_alert("[DHM Intelligence] Test alert: Slack kill-switch & budget notifications are active!")
-    return {"status": "sent"}
+    send_alert(
+        event_type="test_alert",
+        title="Test Alert — Notifications Active",
+        detail="Kill-switch, budget, and circuit-breaker alerts are configured properly.",
+        workspace_id="default",
+        severity="info",
+        cooldown_seconds=0,
+        async_send=False,
+    )
+    return {"status": "sent", "channels": cfg}
+
+
+@admin_router.get("/audit/{workspace_id}/report")
+async def waste_audit_report(workspace_id: str):
+    """Printable HTML/PDF-ready 7-Day AI Waste Audit Report for customer demos and sales."""
+    import datetime as dt
+    import html as _html
+    from fastapi.responses import HTMLResponse
+
+    summary = get_waste_audit_summary(workspace_id)
+    settings = get_settings()
+    rate = settings.usd_to_inr_rate
+    providers = list_configured_providers()
+    logs = get_compliance_events(workspace_id=workspace_id, limit=50)
+
+    total_spend_usd = float(summary.get("daily_spend_usd") or summary.get("total_spend_usd") or 0.0)
+    saved_usd = float(summary.get("cache_savings_usd") or 0.0)
+    monthly_proj_usd = total_spend_usd * 30
+    total_spend_inr = total_spend_usd * rate
+    saved_inr = saved_usd * rate
+    monthly_proj_inr = monthly_proj_usd * rate
+    reqs = int(summary.get("total_requests") or 0)
+    hits = int(summary.get("cache_hits") or 0)
+    blocked = int(summary.get("blocked_requests") or 0)
+    scrubbed = sum(1 for ev in logs if ev.get("data_types"))
+    mode = _html.escape(str(get_enforcement_mode()).upper())
+    ws_esc = _html.escape(workspace_id)
+    generated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    prov_rows = "".join(
+        f"<tr><td>{_html.escape(str(p.get('provider','')))}</td>"
+        f"<td>{'Breaker Open' if p.get('breaker_open') else ('Healthy' if p.get('configured') else 'Not Configured')}</td>"
+        f"<td>{_html.escape(str(p.get('base_url','')))}</td></tr>"
+        for p in providers
+    )
+    model_counts = summary.get("model_counts") or {}
+    model_rows = "".join(
+        f"<tr><td>{_html.escape(str(m))}</td><td>{int(c)}</td></tr>"
+        for m, c in sorted(model_counts.items(), key=lambda x: x[1], reverse=True)
+    ) or "<tr><td colspan='2'>No model calls recorded yet.</td></tr>"
+
+    page = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DHM Intelligence — AI Waste Audit Report ({ws_esc})</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; max-width: 820px; margin: 32px auto; padding: 0 24px; line-height: 1.5; }}
+  .top {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 14px; margin-bottom: 24px; }}
+  .print-btn {{ background: #111827; color: #fff; border: 0; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }}
+  .grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }}
+  .kpi {{ border: 1px solid #d1d5db; border-radius: 8px; padding: 14px; }}
+  .kpi .lbl {{ font-size: 11px; text-transform: uppercase; color: #6b7280; letter-spacing: .04em; }}
+  .kpi .val {{ font-size: 20px; font-weight: 700; margin-top: 4px; }}
+  h2 {{ font-size: 16px; margin: 24px 0 8px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }}
+  th {{ color: #4b5563; font-weight: 600; }}
+  .note {{ background: #f3f4f6; padding: 12px 14px; border-radius: 8px; font-size: 12px; color: #374151; margin-top: 24px; }}
+  @media print {{ .print-btn {{ display: none; }} body {{ margin: 0; }} }}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1 style="margin:0;font-size:22px;">DHM Intelligence — AI Waste &amp; Risk Audit</h1>
+      <div style="font-size:13px;color:#4b5563;margin-top:4px;">Workspace: <strong>{ws_esc}</strong> · Mode: <strong>{mode}</strong> · Generated: {generated}</div>
+    </div>
+    <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+  </div>
+
+  <div class="grid">
+    <div class="kpi"><div class="lbl">Today's Spend</div><div class="val">₹{total_spend_inr:,.0f}</div><div style="font-size:11px;color:#6b7280;">${total_spend_usd:,.4f}</div></div>
+    <div class="kpi"><div class="lbl">Projected 30-Day</div><div class="val">₹{monthly_proj_inr:,.0f}</div><div style="font-size:11px;color:#6b7280;">${monthly_proj_usd:,.2f}</div></div>
+    <div class="kpi"><div class="lbl">Cache Savings</div><div class="val">₹{saved_inr:,.0f}</div><div style="font-size:11px;color:#6b7280;">{hits} cache hit(s) / {reqs} req</div></div>
+    <div class="kpi"><div class="lbl">Risks Caught</div><div class="val">{scrubbed + blocked}</div><div style="font-size:11px;color:#6b7280;">{scrubbed} PII/secret · {blocked} blocked</div></div>
+  </div>
+
+  <h2>Model Traffic Breakdown</h2>
+  <table><thead><tr><th>Model</th><th>Requests</th></tr></thead><tbody>{model_rows}</tbody></table>
+
+  <h2>Provider Circuit-Breaker Status</h2>
+  <table><thead><tr><th>Provider</th><th>Status</th><th>Endpoint</th></tr></thead><tbody>{prov_rows}</tbody></table>
+
+  <h2>Actionable Recommendations</h2>
+  <ul>
+    <li><strong>Enable Response Caching on repeats:</strong> Identical prompts served from cache cost ₹0 and save tokens immediately.</li>
+    <li><strong>Attach Slack/Discord Alerts:</strong> Configure webhook alerts so your team gets pinged within seconds when a provider breaker opens or daily spend hits 80%.</li>
+    <li><strong>Review Model Routing:</strong> Shift simple classification, summarization, and extraction calls to lower-cost fallback models before hitting budget limits.</li>
+  </ul>
+
+  <div class="note">
+    <strong>Data-flow disclosure:</strong> Secrets and Indian PII are redacted locally before scrubbed prompts are forwarded to your configured upstream LLM provider. This report contains metadata totals only — zero raw prompt text or secret values are stored. Automated redaction supports DPDP-aware hygiene and is not legal advice.
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=page)
 
 
 @admin_router.get("/workspaces/{workspace_id}")
