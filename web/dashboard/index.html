@@ -657,7 +657,7 @@
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.6.0)</span><span class="status-chip">Verified</span></div>
-              <div class="rule-desc">100.0% catch rate on 16 synthetic secret &amp; PII payloads · 0.0% false alarms on 10 benign IDs · 0.015 ms avg delay (200+ adversarial suite planned).</div>
+              <div class="rule-desc">100/100 standard secrets, DB URLs, DPDP PII &amp; tool calls caught · 0/100 false alarms · 0.016 ms avg delay (220-case suite; 83.3% incl. 20 base64/split/reversed evasions).</div>
             </div>
           </div>
         </div>
@@ -869,9 +869,11 @@
             <div class="card-hint">When <code>ADMIN_TOKEN</code> is set in your server <code>.env</code>, all <code>/admin/*</code> routes require authentication. Enter your token here to unlock admin controls for this browser session.</div>
             <label class="field-label" for="adminTokenInput">Server Admin Token (<code>X-Admin-Token</code>)</label>
             <input id="adminTokenInput" class="field-input" type="password" placeholder="Leave blank on open demo servers" />
+            <label class="field-label" for="wsKeyInput">Team / Workspace API Key (<code>WORKSPACE_API_KEYS</code>)</label>
+            <input id="wsKeyInput" class="field-input" type="password" placeholder="Required for Live Demo Burst &amp; Simulator in production" />
             <div style="display:flex;gap:9px;flex-wrap:wrap;">
-              <button class="btn btn-primary" onclick="saveAdminToken()">Save Token &amp; Verify</button>
-              <button class="btn" onclick="clearAdminToken()">Clear Token</button>
+              <button class="btn btn-primary" onclick="saveAdminToken()">Save Keys &amp; Verify</button>
+              <button class="btn" onclick="clearAdminToken()">Clear Keys</button>
             </div>
           </div>
 
@@ -978,6 +980,12 @@
       const tok = sessionStorage.getItem('dhm_admin_token') || '';
       const h = { ...extra };
       if (tok) h['X-Admin-Token'] = tok;
+      return h;
+    }
+    function workspaceHeaders(extra = {}) {
+      const wsKey = sessionStorage.getItem('dhm_ws_key') || '';
+      const h = { ...extra };
+      if (wsKey) h['Authorization'] = `Bearer ${wsKey}`;
       return h;
     }
     function getWorkspaceId() {
@@ -1106,18 +1114,25 @@
 
     function saveAdminToken() {
       const val = document.getElementById('adminTokenInput').value.trim();
+      const wsInp = document.getElementById('wsKeyInput');
+      const wsVal = wsInp ? wsInp.value.trim() : '';
       if (val) sessionStorage.setItem('dhm_admin_token', val);
       else sessionStorage.removeItem('dhm_admin_token');
+      if (wsVal) sessionStorage.setItem('dhm_ws_key', wsVal);
+      else sessionStorage.removeItem('dhm_ws_key');
       updateAdminBadges();
-      pushEvent(val ? 'Admin token saved for session' : 'Admin token cleared', 'var(--indigo)');
-      showToast(val ? 'Admin token saved & verifying' : 'Admin token cleared', 'var(--emerald)');
+      pushEvent(val || wsVal ? 'Session keys saved' : 'Session keys cleared', 'var(--indigo)');
+      showToast(val || wsVal ? 'Keys saved & verifying' : 'Keys cleared', 'var(--emerald)');
       loadDashboard();
     }
     function clearAdminToken() {
       sessionStorage.removeItem('dhm_admin_token');
+      sessionStorage.removeItem('dhm_ws_key');
       document.getElementById('adminTokenInput').value = '';
+      const wsInp = document.getElementById('wsKeyInput');
+      if (wsInp) wsInp.value = '';
       updateAdminBadges();
-      showToast('Admin token cleared', 'var(--muted)');
+      showToast('Session keys cleared', 'var(--muted)');
       loadDashboard();
     }
 
@@ -1303,7 +1318,7 @@
         for (const t of tests) {
           const res = await fetch('/v1/chat/completions', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': ws },
+            headers: workspaceHeaders({ 'Content-Type': 'application/json', 'X-Workspace-Id': ws }),
             body: JSON.stringify({ messages: [{ role: 'user', content: t.msg }] }),
           });
           const data = await res.json();
@@ -1311,7 +1326,8 @@
           const traceTag = traceId ? ` [${traceId.slice(0, 8)}]` : '';
           if (!res.ok) {
             pushSpark(90, 'danger');
-            pushEvent(`${t.label} -> Blocked (${res.status})${traceTag}`, 'var(--rose)');
+            const hint = res.status === 401 ? ' — add Team API Key in Admin Access' : '';
+            pushEvent(`${t.label} -> Blocked (${res.status})${hint}${traceTag}`, 'var(--rose)');
           } else {
             const findings = (data.control_plane && data.control_plane.pii_findings) || [];
             pushSpark(findings.length ? 86 : 54, findings.length ? 'warn' : 'ok');
@@ -1343,7 +1359,7 @@
       try {
         const res = await fetch('/v1/chat/completions', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': ws },
+          headers: workspaceHeaders({ 'Content-Type': 'application/json', 'X-Workspace-Id': ws }),
           body: JSON.stringify({ messages: [{ role: 'user', content }] }),
         });
         const data = await res.json();
