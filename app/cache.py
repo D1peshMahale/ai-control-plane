@@ -92,6 +92,16 @@ def reset_memory_state() -> None:
         _mem_audit.clear()
 
 
+def _handle_redis_unavailable() -> None:
+    """Refuse silent in-memory fallback in production unless explicitly opted in."""
+    settings = get_settings()
+    if settings.is_production() and not settings.allow_in_memory_prod:
+        raise RuntimeError(
+            "Redis is unavailable in production and silent in-memory fallback is disabled. "
+            "Configure REDIS_URL or explicitly set ALLOW_IN_MEMORY_PROD=true for single-instance demos."
+        )
+
+
 def get_redis() -> redis.Redis | None:
     global _redis_client, _redis_last_fail_ts
     settings = get_settings()
@@ -101,6 +111,7 @@ def get_redis() -> redis.Redis | None:
     # Retry cooldown instead of permanently locking Redis offline after a single blip
     now = time.time()
     if _redis_last_fail_ts and (now - _redis_last_fail_ts) < settings.redis_retry_interval_seconds:
+        _handle_redis_unavailable()
         return None
 
     try:
@@ -117,6 +128,7 @@ def get_redis() -> redis.Redis | None:
     except Exception:
         _redis_client = None
         _redis_last_fail_ts = now
+        _handle_redis_unavailable()
         return None
 
 
@@ -127,9 +139,13 @@ def _mark_redis_failed() -> None:
 
 
 def check_fail_mode_backend() -> tuple[bool, str]:
-    """Enforce fail_mode='closed' when Redis is unavailable."""
+    """Enforce fail_mode='closed' or production Redis requirement when Redis is unavailable."""
     settings = get_settings()
-    if settings.fail_mode.lower() == "closed" and get_redis() is None:
+    try:
+        r = get_redis()
+    except RuntimeError as exc:
+        return False, str(exc)
+    if settings.fail_mode.lower() == "closed" and r is None:
         return False, "Control plane fail_mode is closed and Redis backend is unavailable"
     return True, "OK"
 

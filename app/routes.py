@@ -129,7 +129,7 @@ async def health_check():
     return {
         "status": "ok",
         "service": "DHM Intelligence",
-        "version": "0.5.0",
+        "version": "0.6.0",
         "enforcement_mode": get_enforcement_mode(),
     }
 

@@ -61,7 +61,7 @@ class TestAIControlPlaneV05(unittest.TestCase):
         res = self.client.get("/health")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["status"], "ok")
-        self.assertEqual(res.json()["version"], "0.5.0")
+        self.assertEqual(res.json()["version"], "0.6.0")
         self.assertTrue(res.headers.get("X-Request-Id"))
 
         prov = self.client.get("/admin/providers")
@@ -234,6 +234,39 @@ class TestAIControlPlaneV05(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.client.get("/health").json()["enforcement_mode"], "monitor")
         self.assertEqual(self.client.post("/admin/mode", json={"mode": "turbo"}).status_code, 400)
+
+    def test_production_refuses_silent_in_memory_fallback(self):
+        import app.cache as cache_mod
+
+        settings = get_settings()
+        orig_env = settings.app_env
+        orig_allow = settings.allow_in_memory_prod
+        orig_client = cache_mod._redis_client
+        orig_fail_ts = cache_mod._redis_last_fail_ts
+
+        settings.app_env = "production"
+        settings.allow_in_memory_prod = False
+        cache_mod._redis_client = None
+        cache_mod._redis_last_fail_ts = 0.0
+        try:
+            with patch("app.cache.redis.Redis.from_url", side_effect=ConnectionError("redis down")):
+                with self.assertRaises(RuntimeError):
+                    cache_mod.get_redis()
+
+                ok, reason = cache_mod.check_fail_mode_backend()
+                self.assertFalse(ok)
+                self.assertIn("ALLOW_IN_MEMORY_PROD", reason)
+
+                settings.allow_in_memory_prod = True
+                cache_mod._redis_last_fail_ts = 0.0
+                self.assertIsNone(cache_mod.get_redis())
+                ok_demo, _ = cache_mod.check_fail_mode_backend()
+                self.assertTrue(ok_demo)
+        finally:
+            settings.app_env = orig_env
+            settings.allow_in_memory_prod = orig_allow
+            cache_mod._redis_client = orig_client
+            cache_mod._redis_last_fail_ts = orig_fail_ts
 
 
 if __name__ == "__main__":

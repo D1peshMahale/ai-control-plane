@@ -15,11 +15,11 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
     (
         "generic_secret",
         re.compile(
-            r"(?i)(password|passwd|pwd|secret|api_key|apikey)\s*[:=]\s*['\"]?([^'\"&\s]{6,})"
+            r"(?i)(password|passwd|pwd|secret|api_key|apikey)['\"]?\s*[:=]\s*['\"]?(?!your_key_here\b|your-key-here\b|placeholder\b|changeme\b|example\b)([^'\"&\s]{6,})"
         ),
         r"\1=[SECRET_HIDDEN]",
     ),
-    ("bearer_token", re.compile(r"Bearer\s+[A-Za-z0-9\-\._~\+/]+=*"), "Bearer [TOKEN_HIDDEN]"),
+    ("bearer_token", re.compile(r"Bearer\s+(?=[A-Za-z0-9\-\._~\+/]*[\d._~\+/=-])[A-Za-z0-9\-\._~\+/]{10,}=*"), "Bearer [TOKEN_HIDDEN]"),
     # Global + tightened India DPDP PII patterns
     ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[EMAIL_HIDDEN]"),
     ("indian_pan", re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"), "[PAN_HIDDEN]"),
