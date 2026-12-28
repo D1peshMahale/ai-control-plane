@@ -8,7 +8,7 @@ from app.routes import admin_router, router
 
 settings = get_settings()
 
-app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.6.0")
+app = FastAPI(title="DHM Intelligence — AI Control Plane", version="0.7.0")
 
 
 @app.middleware("http")
@@ -42,6 +42,21 @@ async def request_trace_and_size_guard(request: Request, call_next):
 
     response = await call_next(request)
     response.headers["X-Request-Id"] = trace_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "font-src 'self'; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
     return response
 
 
@@ -69,7 +84,7 @@ async def root():
 async def api_info():
     return {
         "service": "DHM Intelligence",
-        "version": "0.6.0",
+        "version": "0.7.0",
         "docs": "/docs",
         "health": "/health",
         "dashboard": "/dashboard/",

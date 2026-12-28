@@ -15,8 +15,12 @@ services:
       - .env
     environment:
       REDIS_URL: redis://redis:6379/0
+      KEYS_DB_PATH: /data/dhm_keys.db
+    volumes:
+      - dhm_keys_data:/data
     depends_on:
       - redis
 
 volumes:
   redis_data:
+  dhm_keys_data:

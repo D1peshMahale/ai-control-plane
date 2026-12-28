@@ -3,6 +3,7 @@ from app.config import get_settings
 
 # (label, compiled_regex, replacement)
 SECRET_PATTERNS: list[tuple[str, re.Pattern, str]] = [
+    ("dhm_api_key", re.compile(r"\bdhm_(?:live|test)_[A-Za-z0-9_\-]{20,}\b"), "[DHM_KEY_HIDDEN]"),
     ("anthropic_api_key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
     ("openai_api_key", re.compile(r"sk-(?:proj-|svcacct-|live-|test-)?[A-Za-z0-9_\-]{20,}"), "[API_KEY_HIDDEN]"),
     ("stripe_api_key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"), "[STRIPE_KEY_HIDDEN]"),

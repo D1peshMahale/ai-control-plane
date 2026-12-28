@@ -7,11 +7,20 @@ class Settings(BaseSettings):
     port: int = 8000
     secret_key: str = "dev-secret-key"
 
-    # Security: Admin auth, per-team API keys, rate limits & payload cap
-    # In production (APP_ENV=production), ADMIN_TOKEN and WORKSPACE_API_KEYS are required (fail-closed).
+    # Security: Admin auth, dynamic persistent keys, legacy env keys, rate limits & payload cap
+    # In production (APP_ENV=production), ADMIN_TOKEN and either dynamic keys or WORKSPACE_API_KEYS are required (fail-closed).
     admin_token: str = ""
+    # Legacy env-var key map (deprecated in favor of dynamic keys in DB; kept for backward compatibility)
     # Format: "team_key_1:engineering,team_key_2:sales"
     workspace_api_keys: str = ""
+    # Persistent key store: Postgres (DATABASE_URL) or Supabase on Render; SQLite (WAL) for self-hosted Docker
+    database_url: str = ""
+    keys_db_path: str = "data/dhm_keys.db"
+    key_hash_pepper: str = ""  # Optional HMAC-SHA256 server-side pepper
+    key_cache_ttl_seconds: int = 5  # Short Redis cache TTL; invalidated on revoke/rotate
+    key_store_fail_mode: str = "closed"  # closed | open (behavior if key DB is unreachable)
+    failed_auth_limit_per_minute: int = 15  # Per-IP and per-key-prefix sliding window (no hard lockout)
+    max_tracked_identities: int = 500  # Cap distinct customer/agent IDs tracked per workspace
     max_request_bytes: int = 262144  # 256 KB max request payload
     rate_limit_per_minute: int = 60  # Per-key / per-workspace sliding-window rate limit
 
@@ -70,9 +79,15 @@ class Settings(BaseSettings):
     default_monthly_token_limit: int = 0
     model_pricing_path: str = "app/model_pricing.json"
 
-    # Guardrails & agent loop circuit breaker
+    # Guardrails & 3-layer agent loop circuit breaker
     enable_secret_scrubbing: bool = True
     enable_loop_detection: bool = True
+    breaker_mode: str = "alert_only"  # alert_only | block
+    breaker_window_seconds: int = 120
+    breaker_similarity_threshold: float = 0.82
+    breaker_repeat_limit: int = 3
+    breaker_spend_velocity_window_seconds: int = 600
+    breaker_max_session_spend_10m_usd: float = 2.0
     max_recent_requests: int = 20
     loop_similarity_threshold: float = 0.92
     max_calls_per_minute: int = 30

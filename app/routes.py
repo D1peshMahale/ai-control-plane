@@ -20,6 +20,14 @@ from app.cache import (
 )
 from app.config import get_settings
 from app.database import get_workspace, upsert_workspace
+from app.keys import (
+    AuthContext,
+    KeyStoreUnavailableError,
+    UNIFORM_AUTH_ERROR,
+    check_failed_auth_rate_limit,
+    get_key_store,
+    record_failed_auth_attempt,
+)
 from app.proxy import forward_chat_completion, list_configured_providers
 
 
@@ -49,36 +57,93 @@ def require_admin(
         raise HTTPException(status_code=401, detail="Admin authentication required")
 
 
+def resolve_auth_context(
+    authorization: str | None,
+    x_api_key: str | None,
+    x_workspace_id: str | None,
+    x_agent_id: str | None = None,
+    client_ip: str = "unknown",
+) -> AuthContext:
+    """
+    Resolve caller identity from dynamic persistent keys (preferred) or legacy WORKSPACE_API_KEYS.
+    - Enforces sliding-window failed-attempt limits per IP and per key prefix.
+    - Returns the exact same 401 message whether a key is missing, unknown, expired, or revoked.
+    - Fails closed (503) if the key DB is unreachable (unless KEY_STORE_FAIL_MODE=open).
+    """
+    settings = get_settings()
+    provided_key = x_api_key
+    if not provided_key and authorization and authorization.lower().startswith("bearer "):
+        provided_key = authorization[7:].strip()
+
+    ok_fail_limit, fail_reason = check_failed_auth_rate_limit(client_ip, provided_key)
+    if not ok_fail_limit:
+        raise HTTPException(status_code=429, detail=fail_reason)
+
+    key_map = settings.get_workspace_key_map()
+    store = get_key_store()
+    has_dynamic_keys = False
+    try:
+        if provided_key:
+            rec = store.verify_key(provided_key)
+            if rec is not None:
+                bound_agent = (rec.get("agent_id") or "").strip()
+                effective_agent = bound_agent or (x_agent_id or "").strip()
+                return AuthContext(
+                    workspace_id=rec["workspace_id"],
+                    customer_id=rec["customer_id"],
+                    agent_id=effective_agent,
+                    actor=f"key:{rec['key_prefix']}...",
+                    key_id=rec["key_id"],
+                    key_prefix=rec["key_prefix"],
+                    customer_daily_budget_usd=rec.get("daily_budget_usd"),
+                    customer_monthly_budget_usd=rec.get("monthly_budget_usd"),
+                    agent_daily_budget_usd=rec.get("agent_daily_budget_usd"),
+                    is_legacy_key=False,
+                )
+        has_dynamic_keys = store.has_any_keys()
+    except KeyStoreUnavailableError as exc:
+        if settings.key_store_fail_mode.strip().lower() != "open":
+            raise HTTPException(status_code=503, detail=f"Key store unavailable (fail-closed): {exc}")
+
+    # Legacy WORKSPACE_API_KEYS fallback (constant-time compare)
+    if provided_key and key_map:
+        for env_key, ws in key_map.items():
+            if hmac.compare_digest(provided_key, env_key):
+                actor_tag = f"key:...{provided_key[-4:]}" if len(provided_key) >= 4 else "key"
+                return AuthContext(
+                    workspace_id=ws,
+                    customer_id=f"legacy:{ws}",
+                    agent_id=(x_agent_id or "").strip(),
+                    actor=actor_tag,
+                    is_legacy_key=True,
+                )
+
+    if not key_map and not has_dynamic_keys:
+        if settings.is_production():
+            raise HTTPException(
+                status_code=503,
+                detail="Configure dynamic API keys or WORKSPACE_API_KEYS when APP_ENV=production",
+            )
+        ws = x_workspace_id or "default"
+        return AuthContext(
+            workspace_id=ws,
+            customer_id=f"dev:{ws}",
+            agent_id=(x_agent_id or "").strip(),
+            actor=f"ws:{ws}",
+            is_legacy_key=True,
+        )
+
+    record_failed_auth_attempt(client_ip, provided_key)
+    raise HTTPException(status_code=401, detail=UNIFORM_AUTH_ERROR)
+
+
 def resolve_team_workspace(
     authorization: str | None,
     x_api_key: str | None,
     x_workspace_id: str | None,
 ) -> tuple[str, str]:
-    """
-    Derive (workspace_id, actor) server-side from WORKSPACE_API_KEYS when configured.
-    FAIL-CLOSED in production: refuses spoofable X-Workspace-Id when WORKSPACE_API_KEYS is unset.
-    """
-    settings = get_settings()
-    key_map = settings.get_workspace_key_map()
-    if not key_map:
-        if settings.is_production():
-            raise HTTPException(
-                status_code=503,
-                detail="WORKSPACE_API_KEYS must be configured when APP_ENV=production",
-            )
-        ws = x_workspace_id or "default"
-        return ws, f"ws:{ws}"
-
-    provided_key = x_api_key
-    if not provided_key and authorization and authorization.lower().startswith("bearer "):
-        provided_key = authorization[7:].strip()
-
-    if not provided_key or provided_key not in key_map:
-        raise HTTPException(status_code=401, detail="Valid team API key required")
-
-    ws = key_map[provided_key]
-    actor_tag = f"key:...{provided_key[-4:]}" if len(provided_key) >= 4 else "key"
-    return ws, actor_tag
+    ctx = resolve_auth_context(authorization, x_api_key, x_workspace_id)
+    return ctx.workspace_id, ctx.actor
 
 
 router = APIRouter()
@@ -124,12 +189,27 @@ class OverrideRequest(BaseModel):
     ttl_minutes: int = 30
 
 
+class CreateKeyRequest(BaseModel):
+    workspace_id: str
+    customer_id: str
+    agent_id: str = ""
+    name: str = ""
+    daily_budget_usd: float | None = None
+    monthly_budget_usd: float | None = None
+    agent_daily_budget_usd: float | None = None
+    expires_in_days: int | None = None
+
+
+class RotateKeyRequest(BaseModel):
+    grace_minutes: int = 0
+
+
 @router.get("/health")
 async def health_check():
     return {
         "status": "ok",
         "service": "DHM Intelligence",
-        "version": "0.6.0",
+        "version": "0.7.0",
         "enforcement_mode": get_enforcement_mode(),
     }
 
@@ -141,10 +221,12 @@ async def chat_completions(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None),
     x_workspace_id: str | None = Header(default="default"),
+    x_agent_id: str | None = Header(default=None),
     x_agent_session_id: str | None = Header(default=None),
 ):
-    workspace_id, actor = resolve_team_workspace(authorization, x_api_key, x_workspace_id)
-    allowed, rate_reason = check_rate_limit(actor)
+    client_ip = request.client.host if request.client else "unknown"
+    ctx = resolve_auth_context(authorization, x_api_key, x_workspace_id, x_agent_id, client_ip=client_ip)
+    allowed, rate_reason = check_rate_limit(ctx.actor)
     if not allowed:
         raise HTTPException(status_code=429, detail=rate_reason)
 
@@ -153,10 +235,15 @@ async def chat_completions(
     trace_id = getattr(request.state, "trace_id", None)
     return await forward_chat_completion(
         payload=payload,
-        workspace_id=workspace_id,
+        workspace_id=ctx.workspace_id,
         session_id=x_agent_session_id,
-        actor=actor,
+        actor=ctx.actor,
         trace_id=trace_id,
+        customer_id=ctx.customer_id,
+        agent_id=ctx.agent_id or None,
+        customer_daily_budget_usd=ctx.customer_daily_budget_usd,
+        customer_monthly_budget_usd=ctx.customer_monthly_budget_usd,
+        agent_daily_budget_usd=ctx.agent_daily_budget_usd,
     )
 
 
@@ -177,6 +264,9 @@ async def pause_workspace(workspace_id: str):
     """Emergency Kill Switch: immediately block all LLM calls for this workspace."""
     from app.alerts import send_alert
 
+    allowed, rate_reason = check_rate_limit(f"admin:pause:{workspace_id}")
+    if not allowed:
+        raise HTTPException(status_code=429, detail=rate_reason)
     set_workspace_paused(workspace_id, True)
     send_alert(
         event_type="kill_switch_triggered",
@@ -268,6 +358,9 @@ async def fetch_mode():
 @admin_router.post("/mode")
 async def update_mode(config: ModeConfig):
     """Switch the live enforcement mode without restarting the server."""
+    allowed, rate_reason = check_rate_limit("admin:mode")
+    if not allowed:
+        raise HTTPException(status_code=429, detail=rate_reason)
     desired = config.mode.strip().lower()
     if desired not in VALID_ENFORCEMENT_MODES:
         raise HTTPException(
@@ -416,3 +509,92 @@ async def fetch_workspace(workspace_id: str):
 async def save_workspace(config: WorkspaceConfig):
     saved = upsert_workspace(config.model_dump())
     return {"status": "saved", "workspace": saved}
+
+
+@admin_router.post("/keys")
+async def admin_create_key(body: CreateKeyRequest):
+    """Create a dynamic API key. Plaintext api_key is returned ONCE over HTTPS and never stored."""
+    try:
+        created = get_key_store().create_key(
+            workspace_id=body.workspace_id,
+            customer_id=body.customer_id,
+            agent_id=body.agent_id,
+            name=body.name,
+            daily_budget_usd=body.daily_budget_usd,
+            monthly_budget_usd=body.monthly_budget_usd,
+            agent_daily_budget_usd=body.agent_daily_budget_usd,
+            expires_in_days=body.expires_in_days,
+        )
+        return {"status": "created", "key": created}
+    except KeyStoreUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@admin_router.get("/keys")
+async def admin_list_keys(
+    workspace_id: str | None = Query(default=None),
+    customer_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+):
+    """List API key metadata (never returns plaintext keys or hashes)."""
+    try:
+        items = get_key_store().list_keys(
+            workspace_id=workspace_id,
+            customer_id=customer_id,
+            status=status,
+        )
+        return {"count": len(items), "keys": items}
+    except KeyStoreUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@admin_router.post("/keys/{key_id}/rotate")
+async def admin_rotate_key(key_id: str, body: RotateKeyRequest | None = None):
+    """Rotate a key with an optional grace period (minutes) for the old key."""
+    grace = body.grace_minutes if body else 0
+    try:
+        res = get_key_store().rotate_key(key_id, grace_minutes=grace)
+    except KeyStoreUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if not res:
+        raise HTTPException(status_code=404, detail="API key not found")
+    return {"status": "rotated", **res}
+
+
+@admin_router.post("/keys/{key_id}/revoke")
+async def admin_revoke_key(key_id: str):
+    """Revoke a key immediately across workers."""
+    try:
+        revoked = get_key_store().revoke_key(key_id)
+    except KeyStoreUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if not revoked:
+        raise HTTPException(status_code=404, detail="API key not found")
+    return {"status": "revoked", "key": revoked}
+
+
+@admin_router.get("/digest/{workspace_id}")
+async def admin_preview_digest(
+    workspace_id: str,
+    days: int = Query(default=7, ge=1, le=90),
+):
+    """Preview the N-day spend, waste-prevented, top-agent, and incident digest (metadata only)."""
+    from app.digest import send_weekly_digest
+
+    return send_weekly_digest(workspace_id, days=days, dry_run=True)
+
+
+@admin_router.post("/digest/{workspace_id}/send")
+async def admin_send_digest(
+    workspace_id: str,
+    days: int = Query(default=7, ge=1, le=90),
+    dry_run: bool = Query(default=False),
+):
+    """Generate and post the N-day digest to Slack (auth + rate-limited)."""
+    from app.digest import send_weekly_digest
+
+    if not dry_run:
+        allowed, rate_reason = check_rate_limit(f"admin:digest:{workspace_id}")
+        if not allowed:
+            raise HTTPException(status_code=429, detail=rate_reason)
+    return send_weekly_digest(workspace_id, days=days, dry_run=dry_run)

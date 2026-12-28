@@ -39,6 +39,43 @@ redis.call('EXPIRE', month_key, month_ttl)
 return {1, 'OK'}
 """
 
+# Atomic multi-scope (workspace -> customer -> agent) check-and-increment Lua script.
+# All scopes succeed together or none are incremented (prevents parent-cap overshoot).
+_RESERVE_HIERARCHICAL_BUDGET_LUA = """
+local est = tonumber(ARGV[1])
+local day_ttl = tonumber(ARGV[2])
+local month_ttl = tonumber(ARGV[3])
+local count = tonumber(ARGV[4])
+
+for i = 0, count - 1 do
+    local dk = KEYS[i * 2 + 1]
+    local mk = KEYS[i * 2 + 2]
+    local dlim = tonumber(ARGV[5 + i * 3])
+    local mlim = tonumber(ARGV[5 + i * 3 + 1])
+    local label = ARGV[5 + i * 3 + 2]
+
+    local cur_d = tonumber(redis.call('GET', dk) or '0')
+    local cur_m = tonumber(redis.call('GET', mk) or '0')
+
+    if dlim > 0 and (cur_d + est) > (dlim + 1e-9) then
+        return {0, label, 'DAILY'}
+    end
+    if mlim > 0 and (cur_m + est) > (mlim + 1e-9) then
+        return {0, label, 'MONTHLY'}
+    end
+end
+
+for i = 0, count - 1 do
+    local dk = KEYS[i * 2 + 1]
+    local mk = KEYS[i * 2 + 2]
+    redis.call('INCRBYFLOAT', dk, est)
+    redis.call('EXPIRE', dk, day_ttl)
+    redis.call('INCRBYFLOAT', mk, est)
+    redis.call('EXPIRE', mk, month_ttl)
+end
+return {1, 'OK', 'OK'}
+"""
+
 # In-memory fallback stores
 _mem_cache: dict[str, tuple[float, str]] = {}
 _mem_loop_hashes: dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
@@ -356,6 +393,68 @@ def settle_budget_reservation(workspace_id: str, reserved_usd: float, actual_usd
     delta = round(actual_usd - reserved_usd, 8)
     if delta != 0:
         add_spend(workspace_id, delta)
+
+
+def reserve_hierarchical_budget(
+    scopes: list[tuple[str, str, float, float]],
+    est_cost_usd: float,
+) -> tuple[bool, str]:
+    """
+    Atomically check and reserve spend across nested scopes (workspace -> customer -> agent).
+    Each tuple in `scopes` is (scope_id, label, daily_limit_usd, monthly_limit_usd).
+    A limit <= 0 means no cap at that level (still tracks spend).
+    All levels succeed together or zero levels are incremented.
+    """
+    if est_cost_usd <= 0 or not scopes:
+        return True, "OK"
+
+    keys: list[str] = []
+    args: list[str | float | int] = [est_cost_usd, 86400 * 2, 86400 * 35, len(scopes)]
+    for scope_id, label, dlim, mlim in scopes:
+        dk, mk = _day_month_keys(scope_id, "spend")
+        keys.extend([dk, mk])
+        args.extend([float(dlim or 0.0), float(mlim or 0.0), label])
+
+    r = get_redis()
+    if r is not None:
+        try:
+            res = r.eval(_RESERVE_HIERARCHICAL_BUDGET_LUA, len(keys), *keys, *args)
+            if int(res[0]) == 1:
+                return True, "OK"
+            failed_label = res[1].decode() if isinstance(res[1], bytes) else str(res[1])
+            failed_period = res[2].decode() if isinstance(res[2], bytes) else str(res[2])
+            return False, f"{failed_label} {failed_period.lower()} budget cap exceeded"
+        except Exception:
+            _mark_redis_failed()
+
+    with _mem_lock:
+        resolved: list[tuple[str, str, str, float, float]] = []
+        for scope_id, label, dlim, mlim in scopes:
+            dk, mk = _day_month_keys(scope_id, "spend")
+            cur_d = _mem_spend[dk]
+            cur_m = _mem_spend[mk]
+            if dlim > 0 and (cur_d + est_cost_usd) > (dlim + 1e-9):
+                return False, f"{label} daily budget cap (${dlim:.2f}) exceeded"
+            if mlim > 0 and (cur_m + est_cost_usd) > (mlim + 1e-9):
+                return False, f"{label} monthly budget cap (${mlim:.2f}) exceeded"
+            resolved.append((dk, mk, label, dlim, mlim))
+        for dk, mk, _, _, _ in resolved:
+            _mem_spend[dk] = round(_mem_spend[dk] + est_cost_usd, 8)
+            _mem_spend[mk] = round(_mem_spend[mk] + est_cost_usd, 8)
+        return True, "OK"
+
+
+def settle_hierarchical_budget(
+    scope_ids: list[str],
+    reserved_usd: float,
+    actual_usd: float,
+) -> None:
+    """Reconcile estimated vs actual spend across all nested scopes."""
+    delta = round(actual_usd - reserved_usd, 8)
+    if delta == 0:
+        return
+    for sid in scope_ids:
+        add_spend(sid, delta)
 
 
 def get_tokens(workspace_id: str) -> tuple[int, int]:

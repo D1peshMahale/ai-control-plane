@@ -61,7 +61,7 @@ class TestAIControlPlaneV05(unittest.TestCase):
         res = self.client.get("/health")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["status"], "ok")
-        self.assertEqual(res.json()["version"], "0.6.0")
+        self.assertEqual(res.json()["version"], "0.7.0")
         self.assertTrue(res.headers.get("X-Request-Id"))
 
         prov = self.client.get("/admin/providers")
@@ -267,6 +267,377 @@ class TestAIControlPlaneV05(unittest.TestCase):
             settings.allow_in_memory_prod = orig_allow
             cache_mod._redis_client = orig_client
             cache_mod._redis_last_fail_ts = orig_fail_ts
+
+    def test_three_layer_breaker_and_batch_job_safety(self):
+        from app.breaker import AgentCircuitBreaker
+
+        # 1) Legitimate batch job: changing invoice IDs with distinct outputs must NEVER block
+        br = AgentCircuitBreaker(mode="block", repeat_limit=3, max_session_spend_10m_usd=5.0)
+        t = 1_700_000_000.0
+        for idx in range(1001, 1011):
+            dec = br.evaluate(
+                "ws-batch",
+                "batch-worker-1",
+                [{"role": "user", "content": f"Summarize invoice #{idx} for Acme Corp."}],
+                est_cost_usd=0.01,
+                now=t + idx,
+            )
+            self.assertFalse(dec.should_block, f"Batch job falsely blocked at invoice #{idx}: {dec.reason}")
+            br.record_outcome(
+                "ws-batch",
+                "batch-worker-1",
+                actual_cost_usd=0.01,
+                response_text=f"Invoice #{idx} summary: vendor Alpha-{idx}, amount ${idx * 3}.00 approved.",
+                now=t + idx + 0.2,
+            )
+
+        # 2) Mutated retry loop with no progress must block by repetition 3
+        br.reset()
+        blocked_at = None
+        for step in range(1, 5):
+            dec = br.evaluate(
+                "ws-loop",
+                "agent-retry",
+                [{"role": "user", "content": f"Attempt #{step} at 2026-12-28T10:00:0{step}Z: fetch customer billing record."}],
+                est_cost_usd=0.02,
+                now=t + step * 5,
+            )
+            if dec.should_block:
+                blocked_at = step
+                break
+            br.record_outcome(
+                "ws-loop",
+                "agent-retry",
+                actual_cost_usd=0.02,
+                response_text="Error 502: billing API timed out, please retry.",
+                tool_error=True,
+                now=t + step * 5 + 0.5,
+            )
+        self.assertEqual(blocked_at, 3)
+
+        # 3) Spend-velocity cap trips even when every prompt is 100% unique
+        br.reset()
+        br.max_session_spend_10m_usd = 0.50
+        for i in range(3):
+            br.record_outcome("ws-spend", "agent-expensive", actual_cost_usd=0.20, now=t + i * 10)
+        dec = br.evaluate(
+            "ws-spend",
+            "agent-expensive",
+            [{"role": "user", "content": "Completely brand-new unique task about orbital mechanics."}],
+            est_cost_usd=0.05,
+            now=t + 40,
+        )
+        self.assertTrue(dec.tripped)
+        self.assertTrue(dec.should_block)
+        self.assertEqual(dec.trigger, "spend_velocity")
+
+        # 4) alert_only mode trips without blocking
+        br_alert = AgentCircuitBreaker(mode="alert_only", repeat_limit=2)
+        br_alert.evaluate("ws-a", "sess-1", [{"role": "user", "content": "Same prompt"}], now=t)
+        dec_alert = br_alert.evaluate("ws-a", "sess-1", [{"role": "user", "content": "Same prompt"}], now=t + 2)
+        self.assertTrue(dec_alert.tripped)
+        self.assertFalse(dec_alert.should_block)
+
+    def test_alert_webhook_ssrf_guard(self):
+        from app.alerts import is_safe_webhook_url
+
+        for scheme, host, expected in [
+            ("http", "example.com", False),
+            ("https", "localhost", False),
+            ("https", "127.0.0.1", False),
+            ("https", "10.0.0.5", False),
+            ("https", "169.254.169.254", False),
+            ("https", "example.com", True),
+        ]:
+            target = f"{scheme}://{host}/webhook"
+            self.assertEqual(is_safe_webhook_url(target), expected, f"Unexpected SSRF result for {host}")
+
+    def test_litellm_guardrail_plugin_compatibility(self):
+        import asyncio
+        from types import SimpleNamespace
+        from plugins.litellm_guardrail import DHMGuardrail
+
+        guard = DHMGuardrail(breaker_mode="alert_only", pii_action="mask")
+        key_obj = SimpleNamespace(team_id="ws-litellm", user_id="agent-7")
+        payload = {"messages": [{"role": "user", "content": "Check PAN ABCDE1234F for onboarding"}]}
+        updated = asyncio.run(guard.async_pre_call_hook(key_obj, None, payload, "completion"))
+        self.assertNotIn("ABCDE1234F", updated["messages"][0]["content"])
+        self.assertIn("[PAN_HIDDEN]", updated["messages"][0]["content"])
+
+    def test_step3_cross_worker_revocation_persistence_and_no_plaintext(self):
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        from app.cache import get_compliance_events
+        from app.keys import KeyStore, set_key_store
+        from app.secrets import inspect_and_scrub
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_file = str(Path(tmp) / "keys.db")
+            worker1 = KeyStore(db_path=db_file, database_url="", pepper="test-pepper-secret")
+            worker2 = KeyStore(db_path=db_file, database_url="", pepper="test-pepper-secret")
+
+            created = worker1.create_key(
+                workspace_id="ws-keys",
+                customer_id="cust_alpha",
+                name="prod-key",
+                daily_budget_usd=5.0,
+            )
+            raw_key = created["api_key"]
+            self.assertTrue(raw_key.startswith("dhm_live_"))
+
+            # 1) Secret Shield catches leaked DHM key
+            scrubbed, findings = inspect_and_scrub(f"Use key {raw_key} to call API", mode="redact")
+            self.assertIn("dhm_api_key", findings)
+            self.assertNotIn(raw_key, scrubbed)
+            self.assertIn("[DHM_KEY_HIDDEN]", scrubbed)
+
+            # 2) Plaintext key NEVER exists anywhere in the SQLite DB file
+            db_bytes = Path(db_file).read_bytes()
+            self.assertNotIn(raw_key.encode("utf-8"), db_bytes)
+
+            # 3) Survives restart (fresh KeyStore instance against same DB)
+            restarted_worker = KeyStore(db_path=db_file, database_url="", pepper="test-pepper-secret")
+            self.assertIsNotNone(restarted_worker.verify_key(raw_key))
+
+            # 4) Rotation with 15-minute grace period: old works within grace, fails after grace
+            rot = worker1.rotate_key(created["key_id"], grace_minutes=15)
+            new_raw = rot["new_key"]["api_key"]
+            self.assertIsNotNone(worker2.verify_key(new_raw))
+            self.assertIsNotNone(worker2.verify_key(raw_key))
+            future_dt = datetime.now(timezone.utc) + timedelta(minutes=20)
+            self.assertIsNone(worker2.verify_key(raw_key, now=future_dt))
+
+            # 5) Revoke on worker1 -> worker2 rejects immediately (and HTTP /v1 returns 401)
+            worker1.revoke_key(rot["new_key"]["key_id"])
+            self.assertIsNone(worker2.verify_key(new_raw))
+
+            set_key_store(worker2)
+            try:
+                resp = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {new_raw}"},
+                    json={"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]},
+                )
+                self.assertEqual(resp.status_code, 401)
+            finally:
+                set_key_store(None)
+
+            # 6) Create, rotate, and revoke all appear in the hash-chained compliance log
+            actions = {ev["action"] for ev in get_compliance_events(workspace_id="ws-keys", limit=50)}
+            self.assertTrue({"key_created", "key_rotated", "key_revoked"}.issubset(actions))
+
+    def test_step3_failed_auth_rate_limit_and_uniform_401(self):
+        import tempfile
+        from pathlib import Path
+        from app.keys import KeyStore, UNIFORM_AUTH_ERROR, reset_failed_auth_state, set_key_store
+
+        reset_failed_auth_state()
+        with tempfile.TemporaryDirectory() as tmp:
+            store = KeyStore(db_path=str(Path(tmp) / "keys.db"), database_url="")
+            created = store.create_key(workspace_id="ws-rl", customer_id="cust_rl")
+            store.revoke_key(created["key_id"])
+            revoked_key = created["api_key"]
+
+            set_key_store(store)
+            try:
+                statuses = []
+                details_401 = set()
+                for i in range(50):
+                    guess = revoked_key if i % 2 == 0 else f"dhm_live_wrong_guess_{i:02d}_abcdefghijklmnop"
+                    r = self.client.post(
+                        "/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {guess}"},
+                        json={"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]},
+                    )
+                    statuses.append(r.status_code)
+                    if r.status_code == 401:
+                        details_401.add(r.json().get("detail"))
+
+                self.assertEqual(details_401, {UNIFORM_AUTH_ERROR})
+                self.assertIn(401, statuses)
+                self.assertIn(429, statuses)
+                self.assertGreaterEqual(statuses.count(429), 30)
+            finally:
+                set_key_store(None)
+                reset_failed_auth_state()
+
+    def test_step3_hierarchical_budget_isolation_and_concurrency(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from app.cache import get_spend, reserve_hierarchical_budget
+
+        # 1) Customer A exhausts its $0.50 cap -> Customer B in same workspace keeps working
+        scopes_a = [
+            ("ws-iso", "Workspace 'ws-iso'", 5.0, 50.0),
+            ("ws-iso::cust::cust_a", "Customer 'cust_a'", 0.50, 5.0),
+        ]
+        scopes_b = [
+            ("ws-iso", "Workspace 'ws-iso'", 5.0, 50.0),
+            ("ws-iso::cust::cust_b", "Customer 'cust_b'", 0.50, 5.0),
+        ]
+        ok1, _ = reserve_hierarchical_budget(scopes_a, 0.30)
+        ok2, _ = reserve_hierarchical_budget(scopes_a, 0.20)
+        ok3, reason3 = reserve_hierarchical_budget(scopes_a, 0.05)
+        self.assertTrue(ok1 and ok2)
+        self.assertFalse(ok3)
+        self.assertIn("cust_a", reason3)
+
+        ok_b, _ = reserve_hierarchical_budget(scopes_b, 0.30)
+        self.assertTrue(ok_b, "Customer B should keep working after Customer A hits its cap")
+
+        # 2) 20 concurrent threads racing at a $1.00 parent workspace cap -> zero overshoot
+        def _race_worker(idx: int) -> bool:
+            scopes = [
+                ("ws-race", "Workspace 'ws-race'", 1.00, 10.0),
+                (f"ws-race::cust::c{idx % 4}", f"Customer 'c{idx % 4}'", 5.00, 10.0),
+                (f"ws-race::cust::c{idx % 4}::agent::a1", "Agent 'a1'", 5.00, 10.0),
+            ]
+            ok, _ = reserve_hierarchical_budget(scopes, 0.25)
+            return ok
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(_race_worker, range(20)))
+
+        self.assertEqual(sum(1 for x in results if x), 4)
+        ws_day, _ = get_spend("ws-race")
+        self.assertAlmostEqual(ws_day, 1.00, places=6)
+
+    def test_step4_seven_day_history_and_weekly_slack_digest(self):
+        import tempfile
+        from pathlib import Path
+        from app.digest import send_weekly_digest
+        from app.history import EventStore, set_event_store
+
+        now_ts = 1_750_000_000.0
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EventStore(db_path=str(Path(tmp) / "events.db"), database_url="")
+
+            # Old event (9 days ago -> must be excluded from 7-day digest)
+            store.record_event(
+                "ws-digest",
+                event_type="request",
+                customer_id="cust_old",
+                agent_id="agent_old",
+                model="gpt-4o",
+                cost_usd=99.0,
+                now=now_ts - 9 * 86400,
+            )
+            # Very old event (40 days ago -> must be deleted by 30-day prune)
+            store.record_event(
+                "ws-digest",
+                event_type="request",
+                customer_id="cust_ancient",
+                agent_id="agent_ancient",
+                cost_usd=50.0,
+                now=now_ts - 40 * 86400,
+            )
+
+            # Recent events within 7-day window
+            store.record_event(
+                "ws-digest",
+                event_type="request",
+                customer_id="cust_acme",
+                agent_id="billing-bot",
+                model="groq/llama-3.3-70b-versatile",
+                cost_usd=1.25,
+                pii_count=2,
+                now=now_ts - 2 * 86400,
+            )
+            store.record_event(
+                "ws-digest",
+                event_type="cache_hit",
+                customer_id="cust_acme",
+                agent_id="billing-bot",
+                model="groq/llama-3.3-70b-versatile",
+                saved_usd=0.45,
+                now=now_ts - 1 * 86400,
+            )
+            store.record_event(
+                "ws-digest",
+                event_type="loop_blocked",
+                customer_id="cust_beta",
+                agent_id="research-agent",
+                model="gpt-4o",
+                trigger_code="mutated_loop_no_progress",
+                saved_usd=2.10,
+                now=now_ts - 3600,
+            )
+            store.record_event(
+                "ws-digest",
+                event_type="budget_blocked",
+                customer_id="cust_beta",
+                agent_id="research-agent",
+                trigger_code="budget_cap",
+                now=now_ts - 1800,
+            )
+
+            summary = store.get_window_summary("ws-digest", days=7, now=now_ts)
+            self.assertEqual(summary["total_requests"], 2)
+            self.assertEqual(summary["cache_hits"], 1)
+            self.assertAlmostEqual(summary["total_spend_usd"], 1.25, places=4)
+            self.assertAlmostEqual(summary["waste_prevented_usd"], 2.55, places=4)
+            self.assertEqual(summary["incidents"]["loops_blocked"], 1)
+            self.assertEqual(summary["incidents"]["budget_blocks"], 1)
+            self.assertEqual(summary["incidents"]["pii_scrubbed"], 2)
+            self.assertEqual(summary["top_agents"][0]["agent_id"], "billing-bot")
+            self.assertNotIn("cust_old", [c["customer_id"] for c in summary["top_customers"]])
+
+            # Retention prune removes 40-day-old record only
+            pruned = store.prune_old_events(retention_days=30, now=now_ts)
+            self.assertEqual(pruned, 1)
+
+            # Dry-run Slack formatting + admin API preview
+            set_event_store(store)
+            try:
+                res = self.client.post("/admin/digest/ws-digest/send?days=7&dry_run=true")
+                self.assertEqual(res.status_code, 200)
+                body = res.json()
+                self.assertEqual(body["status"], "dry_run")
+                self.assertIn("DHM Intelligence", body["slack_text"])
+                self.assertIn("ws-digest", body["slack_text"])
+            finally:
+                set_event_store(None)
+
+            # Live Slack dispatch via mocked _post_json
+            settings = get_settings()
+            orig_slack = settings.slack_webhook_url
+            scheme = "https"
+            host = "hooks.slack.com"
+            settings.slack_webhook_url = f"{scheme}://{host}/services/T000/B000/XXXX"
+            try:
+                with patch("app.digest._post_json", return_value=True) as mock_post:
+                    sent = send_weekly_digest("ws-digest", days=7, dry_run=False, store=store, now=now_ts)
+                    self.assertTrue(sent["delivered"])
+                    self.assertEqual(sent["status"], "sent")
+                    self.assertEqual(sent["channel"], "slack")
+                    mock_post.assert_called_once()
+                    sent_payload = mock_post.call_args[0][1]
+                    self.assertIn("billing-bot", sent_payload["text"])
+                    self.assertIn("$1.2500", sent_payload["text"])
+                    self.assertIn("$2.5500", sent_payload["text"])
+            finally:
+                settings.slack_webhook_url = orig_slack
+
+    def test_dashboard_security_headers_csp_and_no_innerhtml(self):
+        from pathlib import Path
+
+        res = self.client.get("/dashboard/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(res.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(res.headers.get("referrer-policy"), "no-referrer")
+        csp = res.headers.get("content-security-policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("font-src 'self'", csp)
+        self.assertIn("connect-src 'self'", csp)
+
+        html = Path("web/dashboard/index.html").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", html)
+        self.assertNotIn("fonts.googleapis.com", html)
+        self.assertNotIn("unpkg.com", html)
+        self.assertNotIn("cdn.jsdelivr.net", html)
+        self.assertIn("Demo workspace — synthetic data", html)
+        self.assertIn("scripts/benchmark_breaker.py", html)
 
 
 if __name__ == "__main__":

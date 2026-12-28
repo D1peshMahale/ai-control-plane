@@ -33,7 +33,8 @@
       --code-fg: #93c5fd;
     }
 
-    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
     html, body {
       margin: 0; padding: 0; background: var(--bg); color: var(--text);
       min-height: 100vh; overflow-x: hidden;
@@ -449,15 +450,35 @@
     .toast-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
     @keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
+    .demo-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 10px 14px; border-radius: 10px; margin-bottom: 16px;
+      background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.28);
+      font-size: 0.8rem; color: var(--text);
+    }
+    .demo-pill {
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 2px 8px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    }
+    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .digest-pre {
+      margin: 12px 0 0; padding: 12px 14px; border-radius: 10px;
+      background: var(--code-bg); border: 1px solid var(--border);
+      color: var(--text); font-size: 0.78rem; line-height: 1.55;
+      white-space: pre-wrap; word-break: break-word;
+    }
     @media (max-width: 1040px) {
       .app-shell { grid-template-columns: 1fr; }
-      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 14px; }
       .grid-4 { grid-template-columns: 1fr 1fr; }
       .grid-3, .grid-2 { grid-template-columns: 1fr; }
     }
     @media (max-width: 600px) {
       .grid-4 { grid-template-columns: 1fr; }
-      .main { padding: 18px 16px 36px; }
+      .main { padding: 14px 12px 32px; }
+      .topbar { flex-direction: column; align-items: flex-start; gap: 12px; }
+      .toolbar { width: 100%; flex-wrap: wrap; gap: 8px; }
+      .kbd-hint { display: none; }
     }
   </style>
 </head>
@@ -472,7 +493,7 @@
             <div class="brand-name">DHM Intelligence</div>
             <div class="brand-sub">
               <span class="brand-tag">Control Plane</span>
-              <span class="ver-pill">v0.6.0</span>
+              <span class="ver-pill">v0.7.0</span>
             </div>
           </div>
         </div>
@@ -488,7 +509,7 @@
         <button class="nav-item" data-page="simulator" onclick="navigateTo('simulator')">
           <span class="nav-left">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Policy Simulator
+            Sandbox
           </span>
           <span class="kbd-hint">2</span>
         </button>
@@ -571,12 +592,12 @@
 
       <!-- PAGE 1: OVERVIEW -->
       <section class="page-view active" id="page-overview">
-        <div class="demo-strip">
-          <div>
-            <div class="demo-strip-title">Interactive Live Demo Mode</div>
-            <div class="demo-strip-sub">Fire a 3-request burst (clean prompt + PAN leak + sk-proj key leak) and watch metrics, Live Event Feed, and Compliance Logs update live.</div>
+        <div class="demo-banner" id="demoDataBanner">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="demo-pill">Demo workspace — synthetic data</span>
+            <span style="color:var(--muted);">Metrics below reflect this workspace's live gateway counters or synthetic Sandbox runs. API keys are managed via CLI / Admin API only.</span>
           </div>
-          <button id="demoBurstBtn" class="btn btn-primary" onclick="runLiveDemoBurst()">Run Live Demo Burst</button>
+          <button class="btn" onclick="navigateTo('simulator')">Open Sandbox &rarr;</button>
         </div>
 
         <div class="grid-4">
@@ -637,7 +658,7 @@
             </div>
             <div class="activity-list" id="activityFeed" style="max-height:280px;">
               <div class="act-row">
-                <div class="act-left"><span class="act-dot" style="background:var(--accent)"></span><span>Control Plane v0.6.0 initialized &amp; ready</span></div>
+                <div class="act-left"><span class="act-dot" style="background:var(--accent)"></span><span>Control Plane v0.7.0 initialized &amp; ready</span></div>
                 <span class="act-time">Now</span>
               </div>
             </div>
@@ -645,26 +666,57 @@
 
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Workspace Controls</div>
+              <div class="card-title">Workspace Controls &amp; 7-Day Digest</div>
               <span class="status-chip" id="ovModeChip">ENFORCE</span>
             </div>
-            <div class="card-hint">Instant controls for the active workspace. Press keys <strong>1–6</strong> to switch pages or <strong>R</strong> to refresh telemetry.</div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+            <div class="card-hint">Admin-authenticated controls for the active workspace. Press <strong>1–6</strong> to switch pages or <strong>R</strong> to refresh.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
               <button id="killBtn" class="btn btn-danger" onclick="toggleKillSwitch()">Kill Switch</button>
               <button class="btn btn-primary" onclick="openAuditReport()">Audit Report (PDF)</button>
+              <button class="btn" onclick="triggerWeeklyDigest(true)">Preview 7d Digest</button>
+              <button class="btn" onclick="triggerWeeklyDigest(false)">Send Slack Digest</button>
               <button class="btn btn-amber" onclick="navigateTo('admin')">Manager Override</button>
-              <button class="btn" onclick="navigateTo('protections')">Protection Rules</button>
             </div>
-            <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Benchmark Accuracy (v0.6.0)</span><span class="status-chip">Verified</span></div>
-              <div class="rule-desc">100/100 standard secrets, DB URLs, DPDP PII &amp; tool calls caught · 0/100 false alarms · 0.016 ms avg delay (220-case suite; 83.3% incl. 20 base64/split/reversed evasions).</div>
+            <div class="rule-tile" style="margin-bottom:10px;">
+              <div class="rule-top"><span class="rule-title">Self-Authored Benchmark Harnesses (v0.7.0 · 2026-12-28)</span><span class="status-chip">Reproducible</span></div>
+              <div class="rule-desc"><strong>3-Layer Breaker</strong> (<code>scripts/benchmark_breaker.py</code>, N=105 scenarios / 155 calls): 25/25 loops caught &le;3 reps · 0/80 benign batch/polling false blocks · 0.031 ms/call.<br/><strong>Secret &amp; DPDP Shield</strong> (<code>scripts/benchmark_security.py</code>, N=220 cases): 100/100 standard patterns · 0/20 base64/split evasions (83.3% total) · 0/100 false alarms · 0.017 ms/req. Cases are self-authored; run both scripts locally to verify.</div>
             </div>
+            <pre id="digestPreviewBox" class="digest-pre" style="display:none;"></pre>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-header">
+            <div class="card-title">7-Day Top Agents &amp; Customers</div>
+            <span class="kpi-meta" id="digestWindowMeta">Last 7 days (persisted metadata)</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+              <thead>
+                <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">
+                  <th style="padding:8px 10px;">Agent ID</th>
+                  <th style="padding:8px 10px;">Customer ID</th>
+                  <th style="padding:8px 10px;">Requests</th>
+                  <th style="padding:8px 10px;">7-Day Spend</th>
+                </tr>
+              </thead>
+              <tbody id="topAgentsBody">
+                <tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px;">No persisted 7-day agent events yet — traffic will appear here automatically.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
-      <!-- PAGE 2: POLICY SIMULATOR -->
+      <!-- PAGE 2: SANDBOX (Policy Simulator + Live Demo Burst) -->
       <section class="page-view" id="page-simulator">
+        <div class="demo-strip" style="margin-bottom:16px;">
+          <div>
+            <div class="demo-strip-title">Synthetic Burst Sandbox</div>
+            <div class="demo-strip-sub">Fire a 3-request synthetic burst (clean prompt + PAN leak + sk-proj key leak) to test redaction, Live Event Feed, and Compliance Logs.</div>
+          </div>
+          <button id="demoBurstBtn" class="btn btn-primary" onclick="runLiveDemoBurst()">Run Synthetic Burst</button>
+        </div>
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
@@ -761,17 +813,17 @@
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Active Protection Layers (v0.6.0)</div>
+            <div class="card-title">Active Protection Layers (v0.7.0)</div>
             <span class="kpi-meta">PII/secrets scrubbed locally before forwarding to your LLM provider</span>
           </div>
           <div class="grid-3" style="margin-bottom:0;">
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Spend &amp; Token Governor</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Atomic pre-call budget reservation prevents parallel overshoot, enforces token caps, and auto-downgrades at 80%.</div>
+              <div class="rule-top"><span class="rule-title">Hierarchical Budget Governor</span><span class="status-chip">Active</span></div>
+              <div class="rule-desc">Single-Lua atomic reservation across workspace &rarr; customer &rarr; agent caps prevents parallel overshoot and auto-downgrades at 80%.</div>
             </div>
             <div class="rule-tile">
-              <div class="rule-top"><span class="rule-title">Agent Circuit Breaker</span><span class="status-chip">Active</span></div>
-              <div class="rule-desc">Stops high-velocity and repeating autonomous agent loops before runaway API bills happen.</div>
+              <div class="rule-top"><span class="rule-title">3-Layer Agent Circuit Breaker</span><span class="status-chip">Alert-Only Default</span></div>
+              <div class="rule-desc">Session-scoped similarity + no-progress check, canonical tool-call repeats, and 10-minute spend velocity cap (batch-job safe).</div>
             </div>
             <div class="rule-tile">
               <div class="rule-top"><span class="rule-title">Recursive DPDP &amp; Secret Shield</span><span class="status-chip">Active</span></div>
@@ -944,7 +996,12 @@
       const stack = document.getElementById('toastStack');
       const el = document.createElement('div');
       el.className = 'toast';
-      el.innerHTML = `<span class="toast-dot" style="background:${color}"></span><span>${escapeHtml(msg)}</span>`;
+      const dot = document.createElement('span');
+      dot.className = 'toast-dot';
+      dot.style.background = color;
+      const text = document.createElement('span');
+      text.textContent = String(msg);
+      el.append(dot, text);
       stack.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
@@ -1090,7 +1147,18 @@
       const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const row = document.createElement('div');
       row.className = 'act-row';
-      row.innerHTML = `<div class="act-left"><span class="act-dot" style="background:${color}"></span><span>${escapeHtml(label)}</span></div><span class="act-time">${now}</span>`;
+      const left = document.createElement('div');
+      left.className = 'act-left';
+      const dot = document.createElement('span');
+      dot.className = 'act-dot';
+      dot.style.background = color;
+      const txt = document.createElement('span');
+      txt.textContent = String(label);
+      left.append(dot, txt);
+      const timeEl = document.createElement('span');
+      timeEl.className = 'act-time';
+      timeEl.textContent = now;
+      row.append(left, timeEl);
       feed.prepend(row);
       while (feed.children.length > 12) feed.removeChild(feed.lastChild);
     }
@@ -1368,9 +1436,25 @@
         const traceShort = traceId ? traceId.slice(0, 8) : '';
         meta.textContent = traceShort ? `HTTP ${res.status} · ${ms} ms · trace ${traceShort}` : `HTTP ${res.status} · ${ms} ms`;
         out.className = 'rich-output';
+        out.replaceChildren();
         if (!res.ok) {
-          const traceHtml = traceId ? `<div class="result-footer"><span style="color:var(--muted);font-family:monospace;font-size:12px;" title="${escapeHtml(traceId)}">trace_id: ${escapeHtml(traceId)}</span></div>` : '';
-          out.innerHTML = `<p style="color:var(--rose)"><strong>Blocked (${res.status}):</strong> ${escapeHtml(data.detail || 'Stopped by active policy')}</p>${traceHtml}`;
+          const p = document.createElement('p');
+          p.style.color = 'var(--rose)';
+          const b = document.createElement('strong');
+          b.textContent = `Blocked (${res.status}): `;
+          p.append(b, document.createTextNode(String(data.detail || 'Stopped by active policy')));
+          out.appendChild(p);
+          if (traceId) {
+            const foot = document.createElement('div');
+            foot.className = 'result-footer';
+            const sp = document.createElement('span');
+            sp.className = 'mono';
+            sp.style.cssText = 'color:var(--muted);font-size:12px;';
+            sp.title = traceId;
+            sp.textContent = `trace_id: ${traceId}`;
+            foot.appendChild(sp);
+            out.appendChild(foot);
+          }
           pushSpark(92, 'danger');
           pushEvent(`Request blocked (${res.status})${traceShort ? ` [${traceShort}]` : ''}`, 'var(--rose)');
           showToast(`Policy Blocked (HTTP ${res.status})`, 'var(--rose)');
@@ -1378,11 +1462,26 @@
           const reply = data.choices?.[0]?.message?.content || '';
           const cp = data.control_plane || {};
           const findings = cp.pii_findings || [];
-          const statusHtml = findings.length > 0
-            ? `<span class="shield-warn">Privacy Shield: ${findings.length} item(s) detected (${escapeHtml(findings.join(', '))})</span>`
-            : `<span class="shield-ok">Policy Passed · Clean Payload (0 false alarms)</span>`;
-          const traceFooter = traceId ? ` <span style="color:var(--muted);font-family:monospace;font-size:11px;margin-left:8px;" title="${escapeHtml(traceId)}">trace_id: ${escapeHtml(traceShort)}</span>` : '';
-          out.innerHTML = renderCleanMarkdown(reply) + `<div class="result-footer">${statusHtml}${traceFooter}</div>`;
+          const pre = document.createElement('div');
+          pre.style.whiteSpace = 'pre-wrap';
+          pre.textContent = reply || 'No output returned.';
+          const foot = document.createElement('div');
+          foot.className = 'result-footer';
+          const badge = document.createElement('span');
+          badge.className = findings.length > 0 ? 'shield-warn' : 'shield-ok';
+          badge.textContent = findings.length > 0
+            ? `Privacy Shield: ${findings.length} item(s) detected (${findings.join(', ')})`
+            : 'Policy Passed · Clean Payload (0 false alarms)';
+          foot.appendChild(badge);
+          if (traceId) {
+            const sp = document.createElement('span');
+            sp.className = 'mono';
+            sp.style.cssText = 'color:var(--muted);font-size:11px;margin-left:8px;';
+            sp.title = traceId;
+            sp.textContent = `trace_id: ${traceShort}`;
+            foot.appendChild(sp);
+          }
+          out.append(pre, foot);
           pushSpark(findings.length ? 84 : 50, findings.length ? 'warn' : 'ok');
           pushEvent(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)${traceShort ? ` [${traceShort}]` : ''}` : `Policy test passed cleanly${traceShort ? ` [${traceShort}]` : ''}`, findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
           showToast(findings.length > 0 ? `Shielded ${findings.length} sensitive item(s)` : `Clean pass (${ms} ms)`, findings.length > 0 ? 'var(--amber)' : 'var(--emerald)');
@@ -1390,7 +1489,11 @@
       } catch (e) {
         markOffline();
         out.className = 'rich-output';
-        out.innerHTML = `<p style="color:var(--rose)">Connection error: ${escapeHtml(e)}</p>`;
+        out.replaceChildren();
+        const p = document.createElement('p');
+        p.style.color = 'var(--rose)';
+        p.textContent = `Connection error: ${String(e)}`;
+        out.appendChild(p);
       } finally {
         btn.disabled = false;
         loadDashboard();
@@ -1411,12 +1514,20 @@
         lastAuditRaw = data.report || '';
         document.getElementById('copyAuditBtn').style.display = lastAuditRaw ? 'inline-flex' : 'none';
         out.className = 'rich-output';
-        out.innerHTML = renderCleanMarkdown(lastAuditRaw || 'Audit complete.');
+        out.replaceChildren();
+        const pre = document.createElement('div');
+        pre.style.whiteSpace = 'pre-wrap';
+        pre.textContent = lastAuditRaw || 'Audit complete.';
+        out.appendChild(pre);
         pushEvent('Generated Executive Waste Audit', 'var(--teal)');
         showToast('Executive Waste Audit ready', 'var(--emerald)');
       } catch (e) {
         out.className = 'rich-output';
-        out.innerHTML = `<p style="color:var(--rose)">Audit error: ${escapeHtml(e)}</p>`;
+        out.replaceChildren();
+        const p = document.createElement('p');
+        p.style.color = 'var(--rose)';
+        p.textContent = `Audit error: ${String(e)}`;
+        out.appendChild(p);
       } finally {
         btn.disabled = false;
       }
@@ -1455,11 +1566,17 @@
         const events = data.events || [];
         document.getElementById('navLogCount').textContent = String(events.length);
         if (notify) showToast(`Loaded ${events.length} compliance event(s)`, 'var(--accent)');
+        tbody.replaceChildren();
         if (!events.length) {
-          tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px;">No compliance events match this filter yet — run a Live Demo Burst on Overview or test in Policy Simulator.</td></tr>';
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.style.cssText = 'color:var(--muted);text-align:center;padding:24px;';
+          td.textContent = 'No compliance events match this filter yet — run a Synthetic Burst in the Sandbox tab.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
           return;
         }
-        // Verify per-workspace SHA-256 hash chain chronologically (oldest -> newest)
         const byChrono = [...events].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
         const chainState = new Map();
         const lastHashByWs = new Map();
@@ -1479,36 +1596,84 @@
           }
           chainState.set(ev, status);
         }
-        tbody.innerHTML = events.map(ev => {
-          const types = (ev.data_types || []).length
-            ? ev.data_types.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')
-            : '<span style="color:var(--dim)">—</span>';
+        for (const ev of events) {
+          const tr = document.createElement('tr');
+          const tdTs = document.createElement('td');
+          tdTs.style.cssText = 'color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;';
+          tdTs.textContent = String(ev.timestamp || '').replace('T', ' ').slice(0, 19);
+
+          const tdTrace = document.createElement('td');
+          tdTrace.style.whiteSpace = 'nowrap';
+          const traceId = String(ev.trace_id || '');
+          if (traceId) {
+            const code = document.createElement('code');
+            code.style.cssText = 'font-size:11px;color:var(--accent);';
+            code.title = traceId;
+            code.textContent = traceId.slice(0, 8);
+            tdTrace.appendChild(code);
+          } else {
+            tdTrace.textContent = '—';
+            tdTrace.style.color = 'var(--dim)';
+          }
+
+          const tdWs = document.createElement('td');
+          tdWs.textContent = String(ev.workspace_id || ws);
+
+          const tdActor = document.createElement('td');
+          tdActor.style.color = 'var(--muted)';
+          tdActor.textContent = String(ev.actor || 'workspace');
+
+          const tdTypes = document.createElement('td');
+          const dtypes = Array.isArray(ev.data_types) ? ev.data_types : [];
+          if (dtypes.length) {
+            for (const t of dtypes) {
+              const pill = document.createElement('span');
+              pill.className = 'tag-pill';
+              pill.textContent = String(t);
+              tdTypes.appendChild(pill);
+            }
+          } else {
+            tdTypes.textContent = '—';
+            tdTypes.style.color = 'var(--dim)';
+          }
+
+          const tdAct = document.createElement('td');
           const act = String(ev.action || 'logged');
           const cls = act.includes('block') ? 'blocked' : act.includes('override') ? 'override' : act.includes('redact') ? 'redacted' : 'clean';
-          const ts = (ev.timestamp || '').replace('T', ' ').slice(0, 19);
-          const traceId = String(ev.trace_id || '');
-          const traceCell = traceId
-            ? `<code style="font-size:11px;color:var(--accent);" title="${escapeHtml(traceId)}">${escapeHtml(traceId.slice(0, 8))}</code>`
-            : '<span style="color:var(--dim)">—</span>';
+          const badge = document.createElement('span');
+          badge.className = `act-badge ${cls}`;
+          badge.textContent = act;
+          tdAct.appendChild(badge);
+
+          const tdHash = document.createElement('td');
+          tdHash.style.whiteSpace = 'nowrap';
           const recHash = String(ev.record_hash || '');
           const prevHash = String(ev.prev_hash || '');
-          const cStatus = chainState.get(ev) || 'Unchained';
-          const cColor = cStatus === 'Verified' || cStatus === 'Linked' ? 'var(--emerald)' : cStatus === 'Genesis' ? 'var(--accent)' : cStatus === 'Broken' ? 'var(--rose)' : 'var(--muted)';
-          const hashTitle = recHash ? `record_hash: ${recHash} | prev_hash: ${prevHash || 'none'}` : 'No hash recorded';
-          const hashCell = recHash
-            ? `<span style="color:${cColor};font-weight:600;font-size:11px;" title="${escapeHtml(hashTitle)}">${escapeHtml(cStatus)}</span> <code style="font-size:10px;color:var(--dim);" title="${escapeHtml(hashTitle)}">${escapeHtml(recHash.slice(0, 8))}</code>`
-            : '<span style="color:var(--dim)">—</span>';
-          return `<tr>
-            <td style="color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;">${escapeHtml(ts)}</td>
-            <td style="white-space:nowrap;">${traceCell}</td>
-            <td>${escapeHtml(ev.workspace_id || ws)}</td>
-            <td style="color:var(--muted);">${escapeHtml(ev.actor || 'workspace')}</td>
-            <td>${types}</td>
-            <td><span class="act-badge ${cls}">${escapeHtml(act)}</span></td>
-            <td style="white-space:nowrap;">${hashCell}</td>
-            <td style="color:var(--muted);">${escapeHtml(ev.detail || ev.model || '—')}</td>
-          </tr>`;
-        }).join('');
+          if (recHash) {
+            const cStatus = chainState.get(ev) || 'Unchained';
+            const cColor = cStatus === 'Verified' || cStatus === 'Linked' ? 'var(--emerald)' : cStatus === 'Genesis' ? 'var(--accent)' : cStatus === 'Broken' ? 'var(--rose)' : 'var(--muted)';
+            const hashTitle = `record_hash: ${recHash} | prev_hash: ${prevHash || 'none'}`;
+            const stSpan = document.createElement('span');
+            stSpan.style.cssText = `color:${cColor};font-weight:600;font-size:11px;`;
+            stSpan.title = hashTitle;
+            stSpan.textContent = `${cStatus} `;
+            const hCode = document.createElement('code');
+            hCode.style.cssText = 'font-size:10px;color:var(--dim);';
+            hCode.title = hashTitle;
+            hCode.textContent = recHash.slice(0, 8);
+            tdHash.append(stSpan, hCode);
+          } else {
+            tdHash.textContent = '—';
+            tdHash.style.color = 'var(--dim)';
+          }
+
+          const tdDetail = document.createElement('td');
+          tdDetail.style.color = 'var(--muted)';
+          tdDetail.textContent = String(ev.detail || ev.model || '—');
+
+          tr.append(tdTs, tdTrace, tdWs, tdActor, tdTypes, tdAct, tdHash, tdDetail);
+          tbody.appendChild(tr);
+        }
       } catch (e) { console.error(e); }
     }
 
@@ -1577,28 +1742,142 @@
             : `All ${providers.length} provider(s) healthy`;
           meta.style.color = openCount > 0 ? 'var(--rose)' : 'var(--emerald)';
         }
+        grid.replaceChildren();
         if (!providers.length) {
-          grid.innerHTML = '<div class="rule-tile"><div class="rule-top"><span class="rule-title">No providers</span><span class="status-chip">Idle</span></div><div class="rule-desc">No upstream LLM providers returned by <code>/admin/providers</code>.</div></div>';
+          const tile = document.createElement('div');
+          tile.className = 'rule-tile';
+          const top = document.createElement('div');
+          top.className = 'rule-top';
+          const title = document.createElement('span');
+          title.className = 'rule-title';
+          title.textContent = 'No providers';
+          const chip = document.createElement('span');
+          chip.className = 'status-chip';
+          chip.textContent = 'Idle';
+          top.append(title, chip);
+          const desc = document.createElement('div');
+          desc.className = 'rule-desc';
+          desc.textContent = 'No upstream LLM providers returned by /admin/providers.';
+          tile.append(top, desc);
+          grid.appendChild(tile);
           return;
         }
-        grid.innerHTML = providers.map(p => {
+        for (const p of providers) {
           const isOpen = Boolean(p.breaker_open);
           const configured = Boolean(p.configured);
           const label = isOpen ? 'Breaker Open' : configured ? 'Healthy' : 'Not Configured';
-          const chipStyle = isOpen
-            ? 'background:rgba(244,63,94,.16);color:var(--rose);border-color:rgba(244,63,94,.35);'
-            : configured
-              ? 'background:rgba(16,185,129,.14);color:var(--emerald);border-color:rgba(16,185,129,.3);'
-              : 'color:var(--muted);';
-          const desc = p.base_url ? escapeHtml(p.base_url) : 'No base URL set';
-          return `<div class="rule-tile">
-            <div class="rule-top"><span class="rule-title" style="text-transform:capitalize;">${escapeHtml(p.provider || 'unknown')}</span><span class="status-chip" style="${chipStyle}">${label}</span></div>
-            <div class="rule-desc">${desc}</div>
-          </div>`;
-        }).join('');
+          const tile = document.createElement('div');
+          tile.className = 'rule-tile';
+          const top = document.createElement('div');
+          top.className = 'rule-top';
+          const title = document.createElement('span');
+          title.className = 'rule-title';
+          title.style.textTransform = 'capitalize';
+          title.textContent = String(p.provider || 'unknown');
+          const chip = document.createElement('span');
+          chip.className = 'status-chip';
+          chip.textContent = label;
+          if (isOpen) {
+            chip.style.cssText = 'background:rgba(244,63,94,.16);color:var(--rose);border-color:rgba(244,63,94,.35);';
+          } else if (configured) {
+            chip.style.cssText = 'background:rgba(16,185,129,.14);color:var(--emerald);border-color:rgba(16,185,129,.3);';
+          } else {
+            chip.style.color = 'var(--muted)';
+          }
+          top.append(title, chip);
+          const desc = document.createElement('div');
+          desc.className = 'rule-desc';
+          desc.textContent = p.base_url ? String(p.base_url) : 'No base URL set';
+          tile.append(top, desc);
+          grid.appendChild(tile);
+        }
       } catch (e) {
         console.error(e);
         if (meta) meta.textContent = 'Offline';
+      }
+    }
+
+    async function loadWeeklyDigest() {
+      const ws = getWorkspaceId();
+      const tbody = document.getElementById('topAgentsBody');
+      const meta = document.getElementById('digestWindowMeta');
+      if (!tbody) return;
+      try {
+        const res = await fetch(`/admin/digest/${encodeURIComponent(ws)}?days=7`, { headers: adminHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const summary = data.summary || {};
+        if (meta) {
+          meta.textContent = `${summary.period_start || ''} to ${summary.period_end || ''} · $${Number(summary.total_spend_usd || 0).toFixed(4)} spend · $${Number(summary.waste_prevented_usd || 0).toFixed(4)} prevented`;
+        }
+        const agents = Array.isArray(summary.top_agents) ? summary.top_agents : [];
+        tbody.replaceChildren();
+        if (!agents.length) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 4;
+          td.style.cssText = 'color:var(--muted);text-align:center;padding:18px;';
+          td.textContent = 'No persisted 7-day agent events yet — send traffic or run the Sandbox tab.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const a of agents) {
+          const tr = document.createElement('tr');
+          tr.style.borderBottom = '1px solid var(--border)';
+          const tdAgent = document.createElement('td');
+          tdAgent.style.padding = '8px 10px';
+          tdAgent.className = 'mono';
+          tdAgent.textContent = String(a.agent_id || 'unknown');
+          const tdCust = document.createElement('td');
+          tdCust.style.cssText = 'padding:8px 10px;color:var(--muted);';
+          tdCust.textContent = String(a.customer_id || '—');
+          const tdReqs = document.createElement('td');
+          tdReqs.style.padding = '8px 10px';
+          tdReqs.textContent = String(a.requests || 0);
+          const tdSpend = document.createElement('td');
+          tdSpend.style.padding = '8px 10px';
+          tdSpend.className = 'mono';
+          tdSpend.textContent = `$${Number(a.spend_usd || 0).toFixed(4)}`;
+          tr.append(tdAgent, tdCust, tdReqs, tdSpend);
+          tbody.appendChild(tr);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function triggerWeeklyDigest(dryRun = true) {
+      const ws = getWorkspaceId();
+      const box = document.getElementById('digestPreviewBox');
+      try {
+        const res = await fetch(`/admin/digest/${encodeURIComponent(ws)}/send?days=7&dry_run=${dryRun ? 'true' : 'false'}`, {
+          method: 'POST',
+          headers: adminHeaders(),
+        });
+        if (res.status === 401 || res.status === 503) {
+          navigateTo('admin');
+          showToast('Admin token required for digest actions', 'var(--rose)');
+          return;
+        }
+        if (res.status === 429) {
+          showToast('Rate limited — wait before sending another Slack digest', 'var(--amber)');
+          return;
+        }
+        const data = await res.json();
+        if (box) {
+          box.style.display = 'block';
+          box.textContent = String(data.slack_text || 'No digest content.');
+        }
+        if (dryRun) {
+          showToast('7-day Slack digest preview loaded', 'var(--accent)');
+        } else if (data.delivered) {
+          showToast('Weekly digest posted to Slack', 'var(--emerald)');
+        } else {
+          showToast(`Digest status: ${data.status || 'not_configured'}`, 'var(--amber)');
+        }
+      } catch (e) {
+        showToast('Digest request failed', 'var(--rose)');
       }
     }
 
@@ -1615,7 +1894,7 @@
         if (!res.ok) { markOffline(); return; }
         latestAudit = await res.json();
         renderAudit();
-        await Promise.all([loadOverrideStatus(), loadComplianceLogs(), loadProviderStatus()]);
+        await Promise.all([loadOverrideStatus(), loadComplianceLogs(), loadProviderStatus(), loadWeeklyDigest()]);
         if (notify) showToast('Dashboard refreshed', 'var(--accent)');
       } catch (e) {
         console.error(e);

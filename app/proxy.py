@@ -6,6 +6,9 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from app.alerts import send_alert
+from app.breaker import get_breaker
+from app.history import get_event_store
 from app.budget import count_tokens, estimate_cost, evaluate_budget, is_known_model
 from app.cache import (
     add_spend,
@@ -24,8 +27,10 @@ from app.cache import (
     record_provider_failure,
     record_provider_success,
     reserve_budget,
+    reserve_hierarchical_budget,
     set_cached,
     settle_budget_reservation,
+    settle_hierarchical_budget,
 )
 from app.config import get_settings
 from app.database import get_workspace, log_request
@@ -360,6 +365,11 @@ async def forward_chat_completion(
     daily_spend: float | None = None,
     monthly_spend: float | None = None,
     trace_id: str | None = None,
+    customer_id: str | None = None,
+    agent_id: str | None = None,
+    customer_daily_budget_usd: float | None = None,
+    customer_monthly_budget_usd: float | None = None,
+    agent_daily_budget_usd: float | None = None,
 ):
     settings = get_settings()
 
@@ -445,34 +455,101 @@ async def forward_chat_completion(
     est_total_tokens = est_prompt_tokens + est_completion_tokens
     est_cost = estimate_cost(requested_model, est_prompt_tokens, est_completion_tokens)
 
-    msg_hash = hashlib.sha256(
-        json.dumps(messages, sort_keys=True).encode()
-    ).hexdigest()
-    loop_detected, loop_reason = check_runaway_loop(
-        workspace_id, msg_hash, session_id=session_id
+    # 3-layer Agent Circuit Breaker (session-scoped similarity+no-progress, tool loops, 10m spend velocity)
+    breaker = get_breaker()
+    breaker.mode = settings.breaker_mode
+    breaker.window_seconds = settings.breaker_window_seconds
+    breaker.similarity_threshold = settings.breaker_similarity_threshold
+    breaker.repeat_limit = settings.breaker_repeat_limit
+    breaker.max_calls_per_minute = settings.max_calls_per_minute
+    breaker.spend_velocity_window_seconds = settings.breaker_spend_velocity_window_seconds
+    breaker.max_session_spend_10m_usd = settings.breaker_max_session_spend_10m_usd
+
+    breaker_decision = (
+        breaker.evaluate(workspace_id, session_id, messages, est_cost_usd=est_cost)
+        if settings.enable_loop_detection
+        else None
     )
-    if loop_detected:
+    if breaker_decision and breaker_decision.tripped:
+        will_block = breaker_decision.should_block and mode == "enforce"
         record_audit_event(
             workspace_id,
-            loop_blocked=True,
-            loop_savings_usd=est_cost,
+            loop_blocked=will_block,
+            loop_savings_usd=est_cost if will_block else 0.0,
+            pii_count=pii_count,
+        )
+        get_event_store().record_event(
+            workspace_id,
+            event_type="loop_blocked" if will_block else "loop_alert",
+            customer_id=customer_id or "",
+            agent_id=agent_id or (session_id or ""),
+            model=requested_model,
+            trigger_code=breaker_decision.trigger,
+            saved_usd=est_cost if will_block else 0.0,
             pii_count=pii_count,
         )
         record_compliance_event(
             workspace_id,
             actor=actor,
             data_types=[],
-            action="loop_blocked" if mode == "enforce" else "loop_detected",
+            action=f"breaker_{breaker_decision.trigger}_blocked" if will_block else f"breaker_{breaker_decision.trigger}_alert",
             model=requested_model,
             unknown_model=unknown_model,
-            detail=loop_reason,
+            detail=breaker_decision.reason,
             trace_id=trace_id,
         )
-        await _send_slack_alert(
-            f"[DHM Intelligence] Loop detected in workspace `{workspace_id}` (trace `{trace_id or 'n/a'}`, session `{session_id or 'none'}`): {loop_reason}"
+        send_alert(
+            event_type=f"breaker_{breaker_decision.trigger}",
+            title=f"Agent circuit breaker {'blocked' if will_block else 'alert'} ({breaker_decision.trigger})",
+            detail=breaker_decision.reason,
+            workspace_id=workspace_id,
+            severity=breaker_decision.severity,
+            metadata={
+                "trace_id": trace_id or "n/a",
+                "session": session_id or "none",
+                "blocked": will_block,
+                "repetitions": breaker_decision.repetitions,
+                "rolling_spend_usd": breaker_decision.rolling_spend_usd,
+            },
         )
-        if mode == "enforce":
-            raise HTTPException(status_code=429, detail=loop_reason)
+        if will_block:
+            raise HTTPException(status_code=429, detail=breaker_decision.reason)
+
+    # Legacy workspace-level hash fallback when no session_id is supplied
+    if not session_id:
+        msg_hash = hashlib.sha256(
+            json.dumps(messages, sort_keys=True).encode()
+        ).hexdigest()
+        loop_detected, loop_reason = check_runaway_loop(
+            workspace_id, msg_hash, session_id=None
+        )
+        if loop_detected:
+            record_audit_event(
+                workspace_id,
+                loop_blocked=True,
+                loop_savings_usd=est_cost,
+                pii_count=pii_count,
+            )
+            record_compliance_event(
+                workspace_id,
+                actor=actor,
+                data_types=[],
+                action="loop_blocked" if mode == "enforce" else "loop_detected",
+                model=requested_model,
+                unknown_model=unknown_model,
+                detail=loop_reason,
+                trace_id=trace_id,
+            )
+            send_alert(
+                event_type="loop_detected",
+                title="Runaway agent loop detected",
+                detail=loop_reason,
+                workspace_id=workspace_id,
+                severity="critical",
+                metadata={"trace_id": trace_id or "n/a", "session": "none"},
+            )
+            if mode == "enforce":
+                raise HTTPException(status_code=429, detail=loop_reason)
 
     # Cache check (keyed by requested model; only exact/non-degraded responses are stored under it)
     if not is_streaming:
@@ -536,8 +613,21 @@ async def forward_chat_completion(
                 detail=budget_decision["reason"],
                 trace_id=trace_id,
             )
-            await _send_slack_alert(
-                f"[DHM Intelligence] Budget blocked workspace `{workspace_id}` (trace `{trace_id or 'n/a'}`): {budget_decision['reason']}"
+            get_event_store().record_event(
+                workspace_id,
+                event_type="budget_blocked",
+                customer_id=customer_id or "",
+                agent_id=agent_id or (session_id or ""),
+                model=requested_model,
+                trigger_code="budget_cap",
+            )
+            send_alert(
+                event_type="budget_blocked",
+                title="Workspace budget cap reached",
+                detail=budget_decision["reason"],
+                workspace_id=workspace_id,
+                severity="critical",
+                metadata={"trace_id": trace_id or "n/a", "model": requested_model},
             )
             raise HTTPException(status_code=402, detail=budget_decision["reason"])
 
@@ -548,18 +638,46 @@ async def forward_chat_completion(
             active_model = settings.downgrade_model
             auto_downgraded = True
             est_cost = estimate_cost(active_model, est_prompt_tokens, est_completion_tokens)
-            await _send_slack_alert(
-                f"[DHM Intelligence] Workspace `{workspace_id}` hit {int(settings.auto_downgrade_threshold * 100)}% budget — auto-downgraded `{requested_model}` -> `{active_model}`."
+            send_alert(
+                event_type="budget_auto_downgrade",
+                title="Budget threshold reached — model auto-downgraded",
+                detail=f"Auto-downgraded from {requested_model} to {active_model} at {int(settings.auto_downgrade_threshold * 100)}% budget",
+                workspace_id=workspace_id,
+                severity="warning",
+                metadata={"trace_id": trace_id or "n/a", "from_model": requested_model, "to_model": active_model},
             )
 
-    reserved_usd = 0.0
-    if mode == "enforce" and not active_override and daily_spend is None and monthly_spend is None:
-        reserved_ok, reserve_reason = reserve_budget(
+    budget_scopes: list[tuple[str, str, float, float]] = [
+        (
             workspace_id,
-            est_cost,
+            f"Workspace '{workspace_id}'",
             budget_decision["daily_limit"],
             budget_decision["monthly_limit"],
         )
+    ]
+    if customer_id:
+        budget_scopes.append(
+            (
+                f"{workspace_id}::cust::{customer_id}",
+                f"Customer '{customer_id}'",
+                float(customer_daily_budget_usd or 0.0),
+                float(customer_monthly_budget_usd or 0.0),
+            )
+        )
+    if agent_id and agent_daily_budget_usd:
+        budget_scopes.append(
+            (
+                f"{workspace_id}::cust::{customer_id or 'default'}::agent::{agent_id}",
+                f"Agent '{agent_id}'",
+                float(agent_daily_budget_usd),
+                0.0,
+            )
+        )
+    scope_ids = [s[0] for s in budget_scopes]
+
+    reserved_usd = 0.0
+    if mode == "enforce" and not active_override and daily_spend is None and monthly_spend is None:
+        reserved_ok, reserve_reason = reserve_hierarchical_budget(budget_scopes, est_cost)
         if not reserved_ok:
             raise HTTPException(status_code=402, detail=reserve_reason)
         reserved_usd = est_cost
@@ -613,7 +731,7 @@ async def forward_chat_completion(
 
         if resp.status_code >= 400:
             if reserved_usd > 0:
-                settle_budget_reservation(workspace_id, reserved_usd, 0.0)
+                settle_hierarchical_budget(scope_ids, reserved_usd, 0.0)
             raise HTTPException(
                 status_code=resp.status_code,
                 detail=sanitize_error_message(resp.text),
@@ -631,10 +749,23 @@ async def forward_chat_completion(
         avoidable_extra = round(max(0.0, actual_cost - fast_cost), 8) if in_tok <= 600 else 0.0
 
         if reserved_usd > 0:
-            settle_budget_reservation(workspace_id, reserved_usd, actual_cost)
+            settle_hierarchical_budget(scope_ids, reserved_usd, actual_cost)
         else:
-            add_spend(workspace_id, actual_cost)
+            for sid in scope_ids:
+                add_spend(sid, actual_cost)
         add_tokens(workspace_id, in_tok + out_tok)
+
+        # Feed actual spend + assistant output back into 3-layer breaker for velocity & stagnation checks
+        if session_id:
+            first_choice = (data.get("choices") or [{}])[0]
+            resp_msg = first_choice.get("message") or {}
+            resp_text = resp_msg.get("content") if isinstance(resp_msg.get("content"), str) else ""
+            breaker.record_outcome(
+                workspace_id,
+                session_id,
+                actual_cost_usd=actual_cost,
+                response_text=resp_text,
+            )
 
         # Avoid poisoning higher-tier cache keys when downgraded or served via fallback
         if not auto_downgraded:
@@ -649,6 +780,15 @@ async def forward_chat_completion(
             spend_usd=actual_cost,
             provider=target.provider,
             model=target.requested_model,
+        )
+        get_event_store().record_event(
+            workspace_id,
+            event_type="request",
+            customer_id=customer_id or "",
+            agent_id=agent_id or (session_id or ""),
+            model=target.requested_model,
+            cost_usd=actual_cost,
+            pii_count=pii_count,
         )
         log_request(
             {
@@ -674,6 +814,8 @@ async def forward_chat_completion(
                 "override_used": bool(active_override),
                 "pii_findings": pii_findings,
                 "cost_usd": actual_cost,
+                "customer_id": customer_id or "",
+                "agent_id": agent_id or "",
             }
         )
         return data
