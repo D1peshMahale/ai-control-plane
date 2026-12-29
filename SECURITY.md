@@ -1,6 +1,6 @@
 # Security & Trust Policy — DHM Intelligence AI Control Plane
 
-**Version:** `0.6.0` | **License:** MIT | **Maintainer:** DHM Intelligence
+**Version:** `0.7.0` | **License:** MIT | **Maintainer:** DHM Intelligence | **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
 
 ## Honest Data-Flow Statement
 
@@ -27,7 +27,8 @@ Before exposing a production deployment to live traffic:
 ## Known Limitations (Transparent Disclosure)
 
 - Per-workspace SHA-256 hash-chained compliance logs detect accidental modification or row deletion inside the log stream, **not** an attacker with full write access to the database/Redis store who recomputes the entire chain. Export CSV snapshots or anchor the latest head hash externally for stronger tamper evidence.
-- Current default secret/PII detection uses deterministic regex rules (`scripts/benchmark_security.py`). It does not yet defend against arbitrary semantic prompt injection.
+- Current default secret/PII detection uses deterministic regex rules (`scripts/benchmark_security.py`: `100.0%` precision, `83.3%` recall, `0.0%` false alarms across 220 cases). All 20 misses are in the `adversarial_evasion` category (base64, split/spaced, leetspeak, or reversed secrets), and it does not yet defend against arbitrary semantic prompt injection.
+- Dynamic workspace API keys (`dhm_live_...`, `app/keys.py`) are stored as SHA-256 hashes (or HMAC-SHA256 when `KEY_HASH_PEPPER` is set); set `KEY_HASH_PEPPER` in production for stronger resistance against offline dictionary attacks.
 - Independent third-party penetration testing has not yet been performed on this open-source release.
 
 ## Reporting a Vulnerability

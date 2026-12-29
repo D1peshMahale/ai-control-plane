@@ -1,13 +1,21 @@
 # DHM Intelligence — AI Control Plane
 
-A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** by **DHM Intelligence** (MIT License). **Version `0.6.0`** adds printable AI Waste Audit reports, multi-channel webhook alerts, a drop-in LiteLLM guardrail plugin, and `SECURITY.md` with honest data-flow disclosures.
+A lightweight, **self-hosted AI Control Plane & Agent Circuit Breaker** by **DHM Intelligence** (MIT License). **Version `0.7.0`** adds a 3-layer agent circuit breaker, persistent hashed dynamic API keys (`dhm_live_...`), 7-day metadata-only spend/incident history with weekly Slack digests, and a hardened zero-CDN dashboard.
 
-> **Honest Data-Flow:** Secrets and Indian PII are redacted locally before prompts are forwarded to the upstream LLM provider you configure (Gemini, Groq, OpenRouter, OpenAI, or local Ollama). Compliance logs store metadata only — zero raw prompt text or secret values are stored.
+> **Honest Data-Flow:** Secrets and Indian PII are redacted locally before prompts are forwarded to the upstream LLM provider you configure (Gemini, Groq, OpenRouter, OpenAI, or local Ollama). Compliance logs and usage history store metadata only — zero raw prompt text or secret values are stored. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`SECURITY.md`](SECURITY.md) for full technical review docs.
 
-## What's New in v0.6.0 (Sales & Trust Edition)
+## What's New in v0.7.0
+
+- **3-Layer Agent Circuit Breaker (`app/breaker.py`):** Catches mutated, tool-error, and spend loops in `<= 3` reps while keeping benign batch/polling traffic safe (`25/25` caught, `0/80` false blocks on the self-authored harness in `scripts/benchmark_breaker.py`).
+- **Hashed Dynamic API Keys (`app/keys.py`, `scripts/dhm_keys.py`):** Workspace keys (`dhm_live_...`) are shown once, stored as SHA-256 (or HMAC-SHA256 with `KEY_HASH_PEPPER`) in SQLite WAL or Postgres, and immediately revocable via Redis.
+- **Atomic Hierarchical Budgets (`app/cache.py`):** Single-Lua Redis budget reservations across `workspace -> customer -> agent` with failed-auth rate limiting and uniform `401` responses.
+- **7-Day History & Weekly Slack Digest (`app/history.py`, `app/digest.py`, `scripts/dhm_digest.py`):** Metadata-only event store with 30-day retention pruning and auth/rate-limited `/admin/digest/{workspace_id}/send`.
+- **Hardened Zero-CDN Dashboard (`web/dashboard/index.html`, `app/main.py`):** Strict `default-src 'self'` CSP, zero external fonts/scripts, `textContent`-only rendering (no `innerHTML` for API data), labeled synthetic demo data, and no public key-management UI.
+
+## Earlier Highlights (v0.6.0)
 
 - **Printable 7-Day AI Waste Audit Report (`GET /admin/audit/{workspace_id}/report`):** One-click **Audit Report (PDF)** button in the dashboard showing spend in `₹` and `$`, projected 30-day burn, cache savings, caught PII/secrets, model traffic, and circuit-breaker health.
-- **Slack, Discord & Generic Webhook Alerts (`app/alerts.py`):** Non-blocking alerts with cooldown deduplication; wired to the Kill Switch and `POST /admin/alerts/test`.
+- **Slack, Discord & Generic Webhook Alerts (`app/alerts.py`):** Non-blocking alerts with cooldown deduplication and SSRF protection; wired to the Kill Switch and `POST /admin/alerts/test`.
 - **Drop-In LiteLLM Guardrail Plugin (`plugins/litellm_guardrail.py`):** Lets teams already using LiteLLM add DHM's local secret/PII scrubber and velocity/loop breaker in minutes without replacing their gateway.
 - **Trust Policy (`SECURITY.md`):** Clear production checklist, honest data-flow statement, and transparent known limitations.
 - **Optional Production Flag (`ALLOW_IN_MEMORY_PROD`):** Documents when Redis is required vs. free-tier demos.
@@ -36,9 +44,10 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-## Run Automated Tests & Security Benchmark
+## Run Automated Tests & Benchmarks
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s app/tests -v
+.\.venv\Scripts\python.exe scripts/benchmark_breaker.py
 .\.venv\Scripts\python.exe scripts/benchmark_security.py
 ```

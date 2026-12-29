@@ -1,7 +1,7 @@
 # DHM Intelligence — 7-Day AI Waste Audit Setup Guide
 
 Welcome to your **self-hosted 7-Day AI Waste Audit** by **DHM Intelligence**.
-Everything runs **100% inside your own server or VPC**—your prompts, customer data, and API keys never leave your infrastructure.
+Everything runs inside your own server or VPC. Secrets and Indian PII are scrubbed locally before prompts are forwarded to the upstream LLM provider you configure (or stay 100% local if you route to Ollama), and zero raw prompts or secret values are stored.
 
 > **Time required:** ~5 minutes · **Downtime:** Zero · **Recommended start mode:** `monitor` (log-only)
 
@@ -10,7 +10,7 @@ Everything runs **100% inside your own server or VPC**—your prompts, customer 
 - **Windows (PowerShell):** `.\install.ps1`
 - **Mac / Linux (Terminal):** `bash install.sh`
 
-For production (`APP_ENV=production`), be sure to set both `ADMIN_TOKEN` and `WORKSPACE_API_KEYS` in your local `.env`—v0.5.0 fails closed if either is blank in production.
+For production (`APP_ENV=production`), set `ADMIN_TOKEN`, `WORKSPACE_API_KEYS` (or create hashed `dhm_live_...` keys via `scripts/dhm_keys.py`), and managed Redis in your local `.env`—v0.7.0 fails closed if required production auth or Redis is missing.
 
 ## Step 2: Connect 1 App or Agent (1 minute)
 
@@ -28,7 +28,7 @@ client = OpenAI(
 
 ## Step 3: Verify Health & Dashboard
 
-- Health: `http://localhost:8000/health` (returns `"version": "0.5.0"`)
+- Health: `http://localhost:8000/health` (returns `"version": "0.7.0"`)
 - Dashboard: `http://localhost:8000/dashboard/`
 
 ## Step 4: Quick Smoke Test
